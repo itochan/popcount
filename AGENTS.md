@@ -13,8 +13,9 @@ bundle install
 bundle exec rake                 # clobber, compile, spec (the default task)
 bundle exec rake compile         # build the extension into lib/popcount/popcount.{bundle,so}
 bundle exec rspec                                   # all specs (requires a prior `rake compile`)
-bundle exec rspec spec/pop_count_spec.rb:4          # single example by line
-bundle exec rspec -e "string popcount"              # single example by name
+bundle exec rspec spec/string/popcount_spec.rb:11   # single example by line
+bundle exec rake bench           # compare popcount with popcount_table
+bundle exec rspec -e "counts the bits of"          # examples by name
 ```
 
 The extension is built by rake-compiler under `tmp/` and copied to `lib/popcount/`; both are git-ignored. `rake clobber` removes them. `rake build` / `rake install` / `rake release` come from `bundler/gem_tasks`, and `build` depends on `compile`.
@@ -42,8 +43,12 @@ The remaining work is tracked in GitHub issues: C extension fixes (#4), CI (#5),
 
 ## Architecture
 
-- `ext/popcount/popcount.c` defines the `PopCount` class itself (`rb_define_class("PopCount", rb_cObject)` in `Init_popcount`). `initialize(str)` stores the argument in `@value`; both counting methods read `@value` and treat it as a raw byte string.
-  - `count` — byte-wise lookup against a 256-entry table.
-  - `count_cpu` — casts the string buffer to `long long *` and uses `__builtin_popcountll` 8 bytes at a time. It reads past the end of the string when the byte length is not a multiple of 8, so results are only reliable for lengths that are multiples of 8 (#4).
-- `ext/popcount/extconf.rb` calls `create_makefile("popcount/popcount")`, so the extension is loaded as `popcount/popcount` from `lib/`. `lib/popcount.rb` requires `popcount/version` and `popcount/popcount`, then reopens the `PopCount` class (empty).
+- `ext/popcount/popcount.c` defines `String#popcount` / `#popcount_cpu` / `#popcount_table` and the same three on `Integer` (#10).
+  - Two byte routines do the counting: `popcount_bytes_table` (256-entry table built with the `B2`/`B4`/`B6` macros) and `popcount_bytes_cpu` (`__builtin_popcountll` on 8-byte words loaded with `memcpy`, tail bytes via the table; falls back to the table without GCC/Clang). `popcount` and `popcount_cpu` share the CPU routine.
+  - Strings are counted over their raw bytes. Integers: a Fixnum is copied into 8 bytes; a Bignum's absolute value is packed with `rb_absint_size` + `rb_integer_pack` (public API, no Bignum internals). Negative integers raise `ArgumentError`.
+  - `define_popcount` skips (and `rb_warn`s about) methods that are already defined. `Init_popcount` is `RUBY_FUNC_EXPORTED` because the extension is built with `-fvisibility=hidden`, and it declares the extension Ractor-safe.
+- `ext/popcount/extconf.rb` calls `create_makefile("popcount/popcount")`, so the extension is loaded as `popcount/popcount` from `lib/`. With `POPCOUNT_WERROR` set (CI does this), warnings are errors; Ruby's default `warnflags` already include `-Wall -Wextra`.
+- `lib/popcount.rb` requires the extension and defines `PopCount`, the deprecated 0.0.1 wrapper (`PopCount.new(str).count` → `str.popcount`). It warns once with `category: :deprecated`.
+- Specs compare every method with a pure-Ruby reference (`unpack1("B*").count("1")`, `to_s(2).count("1")`). `spec/support/ruby_process.rb` runs code in a subprocess for once-per-process behavior (load-time and deprecation warnings).
+- `bench/popcount.rb` (`bundle exec rake bench`) compares `popcount` with `popcount_table` and prints a Markdown table.
 - `popcount.gemspec` registers `ext/popcount/extconf.rb` as the gem's extension and builds the file list from `git ls-files` (excluding specs and repo-only files such as `AGENTS.md`), so only committed files are packaged.
