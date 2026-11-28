@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/itochan/popcount/actions/workflows/ci.yml/badge.svg)](https://github.com/itochan/popcount/actions/workflows/ci.yml)
 
-This is library PopCount on Ruby.
+Population count (the number of set bits) for Ruby's `String` and `Integer`, implemented as a C extension.
 
 ## Installation
 
@@ -20,7 +20,36 @@ Or install it yourself as:
 
 ## Usage
 
-TODO: Write usage instructions here
+```ruby
+require "popcount"
+
+"Ruby".popcount       # => 16 (set bits in the bytes of the string)
+"あ".popcount         # => 9  (counts bytes, not characters)
+255.popcount          # => 8
+(2**100 - 1).popcount # => 100 (Bignum works too)
+-1.popcount           # ArgumentError: popcount is undefined for negative integers
+```
+
+`String` and `Integer` each get three methods that always return the same result:
+
+| Method | Implementation |
+|---|---|
+| `popcount` | The compiler's popcount builtin, 8 bytes at a time (default) |
+| `popcount_cpu` | Alias of `popcount` (the 2011 name) |
+| `popcount_table` | A 256-entry lookup table, byte by byte |
+
+If another library already defines one of these methods, it is left untouched and a warning is printed when the gem is loaded.
+
+The extension needs GCC or Clang (including RubyInstaller on Windows); with other compilers `popcount` falls back to the lookup table.
+
+### Migrating from 0.0.1
+
+The `PopCount` class API has been removed. `PopCount` is now only a namespace for `PopCount::VERSION`.
+
+```ruby
+PopCount.new("Ruby").count     # 0.0.1; now raises NoMethodError
+"Ruby".popcount                # use this instead
+```
 
 ## Development
 

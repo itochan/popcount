@@ -8,8 +8,9 @@ Gem::Specification.new do |spec|
   spec.authors = ['itochan']
   spec.email = ['itochan315@gmail.com']
 
-  spec.summary = 'PopCount on Ruby.'
-  spec.description = 'This is library PopCount on Ruby.'
+  spec.summary = 'Population count (number of set bits) for String and Integer.'
+  spec.description = 'Adds String#popcount and Integer#popcount (plus #popcount_cpu and #popcount_table), ' \
+                     'implemented as a C extension using the compiler popcount builtin or a lookup table.'
   spec.homepage = 'https://github.com/itochan/popcount'
   spec.license = 'MIT'
   spec.required_ruby_version = '>= 3.3'
@@ -22,7 +23,7 @@ Gem::Specification.new do |spec|
     ls.readlines("\x0", chomp: true).reject do |f|
       (f == gemspec) ||
         # Dotfiles (.rubocop.yml, .clang-format, ...) and repo-only tooling are not packaged.
-        f.start_with?(*%w[. bin/ spec/ Gemfile AGENTS.md CLAUDE.md hk.pkl mise.toml renovate.json])
+        f.start_with?(*%w[. bench/ bin/ spec/ Gemfile AGENTS.md CLAUDE.md hk.pkl mise.toml renovate.json])
     end
   end
   spec.require_paths = ['lib']
