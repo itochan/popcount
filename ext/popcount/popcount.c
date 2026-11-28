@@ -29,7 +29,7 @@ static size_t popcount_bytes_table(const unsigned char *p, size_t len) {
  * no particular alignment and is never read past its end.
  */
 static size_t popcount_bytes_cpu(const unsigned char *p, size_t len) {
-#if defined(__GNUC__) || defined(__clang__)
+#ifdef HAVE_BUILTIN___BUILTIN_POPCOUNTLL /* set by Ruby's configure */
   size_t count = 0;
   size_t i = 0;
   unsigned long long word;
@@ -74,36 +74,25 @@ static VALUE str_popcount_table(VALUE self) {
   return str_popcount_with(self, popcount_bytes_table);
 }
 
-NORETURN(static void raise_negative(void));
-static void raise_negative(void) {
-  rb_raise(rb_eArgError, "popcount is undefined for negative integers");
-}
-
 static VALUE int_popcount_with(VALUE num, popcount_bytes_func f) {
-  if (FIXNUM_P(num)) {
-    long value = FIX2LONG(num);
-    unsigned long long word;
-    unsigned char bytes[sizeof(word)];
+  if (FIXNUM_P(num) ? FIX2LONG(num) < 0 : RBIGNUM_NEGATIVE_P(num)) {
+    rb_raise(rb_eArgError, "popcount is undefined for negative integers");
+  }
 
-    if (value < 0) {
-      raise_negative();
-    }
-    word = (unsigned long long)value;
-    memcpy(bytes, &word, sizeof(word));
-    return SIZET2NUM(f(bytes, sizeof(bytes)));
+  if (FIXNUM_P(num)) {
+    unsigned long long word = (unsigned long long)FIX2LONG(num);
+
+    return SIZET2NUM(f((const unsigned char *)&word, sizeof(word)));
   } else {
-    /* Pack the absolute value into bytes; the return value is the sign. */
+    /* Pack the (non-negative) Bignum into bytes with the public API. */
     size_t size = rb_absint_size(num, NULL);
     VALUE tmp;
     unsigned char *bytes = ALLOCV_N(unsigned char, tmp, size);
-    int sign =
-        rb_integer_pack(num, bytes, size, 1, 0, INTEGER_PACK_LITTLE_ENDIAN);
-    size_t count = sign < 0 ? 0 : f(bytes, size);
+    size_t count;
 
+    rb_integer_pack(num, bytes, size, 1, 0, INTEGER_PACK_LITTLE_ENDIAN);
+    count = f(bytes, size);
     ALLOCV_END(tmp);
-    if (sign < 0) {
-      raise_negative();
-    }
     return SIZET2NUM(count);
   }
 }
@@ -146,6 +135,7 @@ static void define_popcount(VALUE klass, const char *name,
   rb_define_method(klass, name, func, 0);
 }
 
+/* Exported explicitly: extconf.rb builds with -fvisibility=hidden. */
 RUBY_FUNC_EXPORTED void Init_popcount(void) {
   rb_ext_ractor_safe(true);
 

@@ -4,7 +4,7 @@ This file provides guidance to coding agents (Claude Code, Codex, etc.) when wor
 
 ## Overview
 
-`popcount` is a Ruby gem wrapping a C extension that counts set bits (population count) in the bytes of a Ruby String. Nearly all logic lives in `ext/popcount/popcount.c`; the Ruby side is a thin loader. Supported Ruby: `>= 3.3`.
+`popcount` is a Ruby gem wrapping a C extension that adds population count (number of set bits) to `String` (raw bytes) and `Integer`. Nearly all logic lives in `ext/popcount/popcount.c`; the Ruby side is a thin loader. Supported Ruby: `>= 3.3`.
 
 ## Commands
 
@@ -13,9 +13,10 @@ bundle install
 bundle exec rake                 # clobber, compile, spec (the default task)
 bundle exec rake compile         # build the extension into lib/popcount/popcount.{bundle,so}
 bundle exec rspec                                   # all specs (requires a prior `rake compile`)
-bundle exec rspec spec/string/popcount_spec.rb:11   # single example by line
-bundle exec rake bench           # compare popcount with popcount_table
+bundle exec rspec spec/string_spec.rb:14           # examples defined at a line (one per method)
 bundle exec rspec -e "counts the bits of"          # examples by name
+bundle exec rake bench           # compare popcount with popcount_table
+bundle exec rake clobber compile spec -- --enable-werror   # what CI runs: compiler warnings are errors
 ```
 
 The extension is built by rake-compiler under `tmp/` and copied to `lib/popcount/`; both are git-ignored. `rake clobber` removes them. `rake build` / `rake install` / `rake release` come from `bundler/gem_tasks`, and `build` depends on `compile`.
@@ -32,7 +33,7 @@ mise exec -- hk fix --all        # apply fixes
 - Hooks: `pre-commit` runs the shared steps on staged files, scans only the staged changes with gitleaks, and refuses commits on `master` (`no_commit_to_branch`). `commit-msg` enforces Conventional Commits. `no_commit_to_branch` is deliberately not a shared step, so `hk check --all` still passes on `master` in CI.
 - `.editorconfig` sets UTF-8, LF, 2-space indentation, a final newline and no trailing whitespace for every file, matching RuboCop, clang-format (LLVM) and the hk file hygiene checks.
 - C code is formatted with clang-format (`.clang-format`, LLVM style). clang-format comes from mise's conda backend, so no Python is needed.
-- CI (`.github/workflows/ci.yml`) runs `bundle exec rake` on {ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest} × Ruby {3.3, 3.4, 4.0, head}, the same under AddressSanitizer (`asan-release`, `ruby-asan`), and `hk check --all` via mise. It also runs weekly. Actions are pinned to commit SHAs with a version comment; Renovate keeps them up to date (`config:best-practices` also pins newly added actions).
+- CI (`.github/workflows/ci.yml`) runs `bundle exec rake clobber compile spec -- --enable-werror` (without `--enable-werror` on ruby-head and `ruby-asan`) on {ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest} × Ruby {3.3, 3.4, 4.0, head}, the same under AddressSanitizer (`asan-release`, `ruby-asan`), and `hk check --all` via mise. It also runs weekly. Actions are pinned to commit SHAs with a version comment; Renovate keeps them up to date (`config:best-practices` also pins newly added actions).
 - Renovate (`renovate.json`, `config:best-practices` + `:semanticCommits`, 7-day `minimumReleaseAge`) updates `Gemfile`, `mise.toml` and GitHub Actions, and also the hk version in the `hk.pkl` package URLs via a regex manager. hk in `mise.toml` and `hk.pkl` is grouped into one PR, so keep them at the same version when editing by hand.
 
 ### History and roadmap
@@ -43,12 +44,9 @@ The two counting algorithms originate from code written in summer 2011 (Ruby 1.9
 
 ## Architecture
 
-- `ext/popcount/popcount.c` defines `String#popcount` / `#popcount_cpu` / `#popcount_table` and the same three on `Integer` (#10).
-  - Two byte routines do the counting: `popcount_bytes_table` (256-entry table built with the `B2`/`B4`/`B6` macros) and `popcount_bytes_cpu` (`__builtin_popcountll` on 8-byte words loaded with `memcpy`, tail bytes via the table; falls back to the table without GCC/Clang). `popcount` and `popcount_cpu` share the CPU routine.
-  - Strings are counted over their raw bytes. Integers: a Fixnum is copied into 8 bytes; a Bignum's absolute value is packed with `rb_absint_size` + `rb_integer_pack` (public API, no Bignum internals). Negative integers raise `ArgumentError`.
-  - `define_popcount` skips (and `rb_warn`s about) methods that are already defined. `Init_popcount` is `RUBY_FUNC_EXPORTED` because the extension is built with `-fvisibility=hidden`, and it declares the extension Ractor-safe.
-- `ext/popcount/extconf.rb` calls `create_makefile("popcount/popcount")`, so the extension is loaded as `popcount/popcount` from `lib/`. With `POPCOUNT_WERROR` set (CI does this), warnings are errors; Ruby's default `warnflags` already include `-Wall -Wextra`.
+- `ext/popcount/popcount.c` defines `String#popcount` / `#popcount_cpu` / `#popcount_table` and the same three on `Integer` (#10). Everything funnels into two byte-counting routines (lookup table and compiler builtin), so a new receiver type only needs to produce bytes. Use only the public C API (no Bignum internals); existing methods of the same name are left alone with a warning. Implementation details are commented in the source.
+- `ext/popcount/extconf.rb` calls `create_makefile("popcount/popcount")`, so the extension is loaded as `popcount/popcount` from `lib/`. `--enable-werror` (passed after `--` to rake or `gem install`) makes warnings errors; Ruby's default `warnflags` already include `-Wall -Wextra`.
 - `lib/popcount.rb` only requires `popcount/version` and the extension. `PopCount` is a module holding `VERSION`; the 0.0.1 `PopCount.new(str).count` API was removed in 1.0.0.
-- Specs compare every method with a pure-Ruby reference (`unpack1("B*").count("1")`, `to_s(2).count("1")`). `spec/support/ruby_process.rb` runs code in a subprocess for once-per-process behavior (load-time warnings).
+- Specs compare every method with a pure-Ruby reference (`unpack1("B*").count("1")`, `to_s(2).count("1")`). Load-time behavior (the warning for an already-defined method) is checked in a subprocess.
 - `bench/popcount.rb` (`bundle exec rake bench`) compares `popcount` with `popcount_table` and prints a Markdown table.
 - `popcount.gemspec` registers `ext/popcount/extconf.rb` as the gem's extension and builds the file list from `git ls-files` (excluding specs and repo-only files such as `AGENTS.md`), so only committed files are packaged.

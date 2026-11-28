@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'open3'
+require 'rbconfig'
+
 RSpec.describe String do
   # Reference implementation: count the "1"s in the bit string of the bytes.
   def reference(str)
@@ -36,15 +39,11 @@ RSpec.describe String do
     end
   end
 
-  context 'when String#popcount is already defined' do
-    let(:result) { run_ruby('class String; def popcount = :mine; end; require "popcount"; p "a".popcount') }
-
-    it 'does not override it' do
-      expect(result[0]).to eq ":mine\n"
-    end
-
-    it 'warns at load time' do
-      expect(result[1]).to include('String#popcount is already defined')
-    end
+  # Load-time behavior, so it needs a fresh process.
+  it 'keeps an existing String#popcount and warns at load time', :aggregate_failures do
+    code = 'class String; def popcount = :mine; end; require "popcount"; p "a".popcount'
+    stdout, stderr, = Open3.capture3(RbConfig.ruby, '-I', File.expand_path('../lib', __dir__), '-e', code)
+    expect(stdout).to eq ":mine\n"
+    expect(stderr).to include('String#popcount is already defined')
   end
 end

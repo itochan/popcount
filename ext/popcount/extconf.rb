@@ -2,8 +2,9 @@
 
 require 'mkmf'
 
+# Export only Init_popcount (marked RUBY_FUNC_EXPORTED in popcount.c).
 append_cflags('-fvisibility=hidden')
-# CI sets POPCOUNT_WERROR to keep the extension free of compiler warnings.
-append_cflags('-Werror') if ENV['POPCOUNT_WERROR']
+# `rake compile -- --enable-werror` (CI) or `gem install popcount -- --enable-werror`
+append_cflags('-Werror') if enable_config('werror', false)
 
 create_makefile('popcount/popcount')
