@@ -1,4 +1,7 @@
 #include <ruby.h>
+#ifdef HAVE_RB_IO_BUFFER_GET_BYTES_FOR_READING
+#include <ruby/io/buffer.h>
+#endif
 #include <string.h>
 
 /* Number of set bits for every byte value, built up 2 bits at a time. */
@@ -123,6 +126,45 @@ static VALUE int_popcount_table(VALUE self) {
   return int_popcount_with(self, popcount_bytes_table);
 }
 
+#ifdef HAVE_RB_IO_BUFFER_GET_BYTES_FOR_READING
+/*
+ * IO::Buffer's C interface is marked experimental by Ruby, so it is only used
+ * when extconf.rb finds it. The count neither releases the GVL nor calls back
+ * into Ruby, so the buffer cannot change underneath it.
+ */
+static VALUE io_buffer_popcount_with(VALUE buffer, popcount_bytes_func f) {
+  const void *base;
+  size_t size;
+
+  rb_io_buffer_get_bytes_for_reading(buffer, &base, &size);
+  return SIZET2NUM(f(base, size));
+}
+
+/*
+ * call-seq:
+ *   popcount     -> integer
+ *   popcount_cpu -> integer
+ *
+ * Returns the number of set bits in the bytes of +self+, without copying them
+ * into a String.
+ *
+ *   IO::Buffer.for("Ruby").popcount # => 16
+ */
+static VALUE io_buffer_popcount(VALUE self) {
+  return io_buffer_popcount_with(self, popcount_bytes_cpu);
+}
+
+/*
+ * call-seq:
+ *   popcount_table -> integer
+ *
+ * Same as #popcount, but counts byte by byte with a 256-entry lookup table.
+ */
+static VALUE io_buffer_popcount_table(VALUE self) {
+  return io_buffer_popcount_with(self, popcount_bytes_table);
+}
+#endif
+
 /* Defines klass#name unless something else already defines it. */
 static void define_popcount(VALUE klass, const char *name,
                             VALUE (*func)(VALUE)) {
@@ -135,15 +177,22 @@ static void define_popcount(VALUE klass, const char *name,
   rb_define_method(klass, name, func, 0);
 }
 
+/* popcount and popcount_cpu share the builtin version; popcount_table is
+ * separate. */
+static void define_popcounts(VALUE klass, VALUE (*cpu)(VALUE),
+                             VALUE (*table)(VALUE)) {
+  define_popcount(klass, "popcount", cpu);
+  define_popcount(klass, "popcount_cpu", cpu);
+  define_popcount(klass, "popcount_table", table);
+}
+
 /* Exported explicitly: extconf.rb builds with -fvisibility=hidden. */
 RUBY_FUNC_EXPORTED void Init_popcount(void) {
   rb_ext_ractor_safe(true);
 
-  define_popcount(rb_cString, "popcount", str_popcount);
-  define_popcount(rb_cString, "popcount_cpu", str_popcount);
-  define_popcount(rb_cString, "popcount_table", str_popcount_table);
-
-  define_popcount(rb_cInteger, "popcount", int_popcount);
-  define_popcount(rb_cInteger, "popcount_cpu", int_popcount);
-  define_popcount(rb_cInteger, "popcount_table", int_popcount_table);
+  define_popcounts(rb_cString, str_popcount, str_popcount_table);
+  define_popcounts(rb_cInteger, int_popcount, int_popcount_table);
+#ifdef HAVE_RB_IO_BUFFER_GET_BYTES_FOR_READING
+  define_popcounts(rb_cIOBuffer, io_buffer_popcount, io_buffer_popcount_table);
+#endif
 }

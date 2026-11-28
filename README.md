@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/itochan/popcount/actions/workflows/ci.yml/badge.svg)](https://github.com/itochan/popcount/actions/workflows/ci.yml)
 
-Population count (the number of set bits) for Ruby's `String` and `Integer`, implemented as a C extension.
+Population count (the number of set bits) for Ruby's `String`, `Integer` and `IO::Buffer`, implemented as a C extension.
 
 ## Installation
 
@@ -28,9 +28,11 @@ require "popcount"
 255.popcount          # => 8
 (2**100 - 1).popcount # => 100 (Bignum works too)
 -1.popcount           # ArgumentError: popcount is undefined for negative integers
+
+IO::Buffer.for("Ruby").popcount # => 16 (counts binary data without copying it into a String)
 ```
 
-`String` and `Integer` each get three methods that always return the same result:
+Each of these classes gets three methods that always return the same result:
 
 | Method | Implementation |
 |---|---|

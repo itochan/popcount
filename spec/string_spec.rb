@@ -4,12 +4,7 @@ require 'open3'
 require 'rbconfig'
 
 RSpec.describe String do
-  # Reference implementation: count the "1"s in the bit string of the bytes.
-  def reference(str)
-    str.unpack1('B*').count('1')
-  end
-
-  %i[popcount popcount_cpu popcount_table].each do |method|
+  POPCOUNT_METHODS.each do |method|
     describe "##{method}" do
       it 'returns 0 for an empty string' do
         expect(''.public_send(method)).to eq 0
@@ -21,7 +16,7 @@ RSpec.describe String do
 
       it 'counts every byte for lengths 0 to 33, around multiples of 8' do
         strings = (0..33).map { |len| Random.new(len).bytes(len) }
-        expect(strings.map(&method)).to eq(strings.map { |str| reference(str) })
+        expect(strings.map(&method)).to eq(strings.map { |str| reference_popcount(str) })
       end
 
       it 'counts all-ones bytes' do
@@ -29,12 +24,12 @@ RSpec.describe String do
       end
 
       it 'counts bytes, not characters' do
-        expect('あいう'.public_send(method)).to eq reference('あいう')
+        expect('あいう'.public_send(method)).to eq reference_popcount('あいう')
       end
 
       it 'counts a large string' do
         str = Random.new(1).bytes((1 << 20) + 3)
-        expect(str.public_send(method)).to eq reference(str)
+        expect(str.public_send(method)).to eq reference_popcount(str)
       end
     end
   end
