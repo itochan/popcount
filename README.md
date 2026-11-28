@@ -1,5 +1,7 @@
 # PopCount
 
+[![CI](https://github.com/itochan/popcount/actions/workflows/ci.yml/badge.svg)](https://github.com/itochan/popcount/actions/workflows/ci.yml)
+
 This is library PopCount on Ruby.
 
 ## Installation
