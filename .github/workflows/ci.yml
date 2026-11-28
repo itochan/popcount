@@ -53,6 +53,13 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
+      - name: Ensure extensions are built with AddressSanitizer
+        run: |
+          ruby -rrbconfig -e '
+            flags = RbConfig::CONFIG.values_at("CFLAGS", "LDFLAGS").join(" ")
+            puts flags
+            abort "AddressSanitizer is not enabled" unless flags.include?("-fsanitize=address")
+          '
       - run: bundle exec rake
 
   lint:
