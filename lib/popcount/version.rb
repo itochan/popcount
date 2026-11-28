@@ -2,5 +2,5 @@
 
 # Namespace for the gem version. The counting methods live on String and Integer.
 module PopCount
-  VERSION = '1.0.0'
+  VERSION = '0.0.1'
 end

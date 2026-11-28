@@ -44,11 +44,11 @@ The extension needs GCC or Clang (including RubyInstaller on Windows); with othe
 
 ### Migrating from 0.0.1
 
-1.0.0 removes the `PopCount` class API. `PopCount` is now only a namespace for `PopCount::VERSION`.
+The `PopCount` class API has been removed. `PopCount` is now only a namespace for `PopCount::VERSION`.
 
 ```ruby
-PopCount.new("Ruby").count     # 0.0.1; NoMethodError in 1.0.0
-"Ruby".popcount                # 1.0.0
+PopCount.new("Ruby").count     # 0.0.1; now raises NoMethodError
+"Ruby".popcount                # use this instead
 ```
 
 ## Development

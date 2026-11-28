@@ -40,13 +40,13 @@ mise exec -- hk fix --all        # apply fixes
 
 The two counting algorithms originate from code written in summer 2011 (Ruby 1.9.2 era), which monkey-patched `String#popcount` / `String#popcount_cpu` (see the initial commit `6df06cb`). It was restructured into a `PopCount` class (`PopCount.new(str).count`) and published as 0.0.1 on 2012-06-05/06 with the toolchain of that time (Ruby 1.9.3, Bundler 1.1, RSpec 2). The toolchain was modernized in #3 (current Bundler/RSpec 3/rake-compiler, `ext/popcount/` layout).
 
-1.0.0 restores `String#popcount` and adds `Integer#popcount` (#10, which also fixed the C extension bugs in #4). The remaining work is tracked in GitHub issues: `IO::Buffer#popcount` (#11), hardware popcount dispatch on x86_64 (#7), and deprecation in favor of the built-in `bit_count` on Ruby 4.1+ plus the 1.0.0 release (#6). Check the issues before changing the public API.
+#10 restored `String#popcount` and added `Integer#popcount` (also fixing the C extension bugs in #4). The remaining work is tracked in GitHub issues: `IO::Buffer#popcount` (#11), hardware popcount dispatch on x86_64 (#7), and deprecation in favor of the built-in `bit_count` on Ruby 4.1+ plus the next release (#6). The version is bumped only in the release PR. Check the issues before changing the public API.
 
 ## Architecture
 
 - `ext/popcount/popcount.c` defines `String#popcount` / `#popcount_cpu` / `#popcount_table` and the same three on `Integer` (#10). Everything funnels into two byte-counting routines (lookup table and compiler builtin), so a new receiver type only needs to produce bytes. Use only the public C API (no Bignum internals); existing methods of the same name are left alone with a warning. Implementation details are commented in the source.
 - `ext/popcount/extconf.rb` calls `create_makefile("popcount/popcount")`, so the extension is loaded as `popcount/popcount` from `lib/`. `--enable-werror` (passed after `--` to rake or `gem install`) makes warnings errors; Ruby's default `warnflags` already include `-Wall -Wextra`.
-- `lib/popcount.rb` only requires `popcount/version` and the extension. `PopCount` is a module holding `VERSION`; the 0.0.1 `PopCount.new(str).count` API was removed in 1.0.0.
+- `lib/popcount.rb` only requires `popcount/version` and the extension. `PopCount` is a module holding `VERSION`; the 0.0.1 `PopCount.new(str).count` API was removed (#10).
 - Specs compare every method with a pure-Ruby reference (`unpack1("B*").count("1")`, `to_s(2).count("1")`). Load-time behavior (the warning for an already-defined method) is checked in a subprocess.
 - `bench/popcount.rb` (`bundle exec rake bench`) compares `popcount` with `popcount_table` and prints a Markdown table.
 - `popcount.gemspec` registers `ext/popcount/extconf.rb` as the gem's extension and builds the file list from `git ls-files` (excluding specs and repo-only files such as `AGENTS.md`), so only committed files are packaged.
