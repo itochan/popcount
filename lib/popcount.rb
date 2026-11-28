@@ -1,5 +1,4 @@
-require_relative "popcount/version"
-require "popcount/popcount"
+# frozen_string_literal: true
 
-class PopCount
-end
+require_relative 'popcount/version'
+require 'popcount/popcount'

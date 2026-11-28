@@ -1,0 +1,45 @@
+amends "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Config.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Builtins.pkl"
+
+// Shared by the implicit `check`, `fix` and `pre-commit` hooks.
+steps {
+  // File hygiene (built into hk, no extra tools)
+  ["check_merge_conflict"] = Builtins.check_merge_conflict
+  ["check_case_conflict"] = Builtins.check_case_conflict
+  ["check_added_large_files"] = Builtins.check_added_large_files
+  ["mixed_line_ending"] = Builtins.mixed_line_ending
+  ["byte_order_marker"] = Builtins.byte_order_marker
+  ["trailing_whitespace"] = Builtins.trailing_whitespace
+  ["newlines"] = Builtins.newlines
+
+  // Secrets and spelling
+  ["gitleaks"] = Builtins.gitleaks
+  ["typos"] = Builtins.typos
+
+  // Config files
+  ["mise"] = Builtins.mise
+  ["pkl_format"] = Builtins.pkl_format
+  ["jactionlint"] = Builtins.jactionlint
+
+  // Code
+  // RuboCop and its plugins are managed by Bundler (Gemfile).
+  ["rubocop"] = (Builtins.rubocop) { prefix = List("bundle", "exec") }
+  ["clang_format"] = Builtins.clang_format
+}
+
+hooks {
+  ["pre-commit"] {
+    steps {
+      // Scan only the staged changes instead of the whole working tree.
+      ["gitleaks"] = (Builtins.gitleaks) { scan = "staged" }
+      // Only meaningful when committing; `hk check` also runs on master in CI.
+      ["no_commit_to_branch"] = Builtins.no_commit_to_branch
+    }
+  }
+  ["commit-msg"] {
+    steps {
+      ["check_conventional_commit"] = Builtins.check_conventional_commit
+    }
+  }
+}

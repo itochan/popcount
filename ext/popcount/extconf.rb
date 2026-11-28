@@ -1,3 +1,5 @@
-require "mkmf"
+# frozen_string_literal: true
 
-create_makefile("popcount/popcount")
+require 'mkmf'
+
+create_makefile('popcount/popcount')
