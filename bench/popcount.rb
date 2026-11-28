@@ -16,7 +16,7 @@ def measure(str, method, iterations)
   Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
 end
 
-puts "#{RUBY_DESCRIPTION} (#{RbConfig::CONFIG['host_cpu']})"
+puts "#{RUBY_DESCRIPTION} (#{RbConfig::CONFIG['host_cpu']}), popcount uses #{PopCount::CPU_IMPLEMENTATION}"
 puts
 puts '| size | popcount (GiB/s) | popcount_table (GiB/s) | speedup |'
 puts '|---|---:|---:|---:|'

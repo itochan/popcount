@@ -10,4 +10,17 @@ append_cflags('-Werror') if enable_config('werror', false)
 # IO::Buffer#popcount needs IO::Buffer's C interface (Ruby marks it experimental).
 have_func('rb_io_buffer_get_bytes_for_reading', 'ruby/io/buffer.h')
 
+# x86: also build a POPCNT variant and pick it at load time when the CPU has
+# POPCNT, without requiring it (-mpopcnt would break pre-2008 CPUs).
+popcnt_dispatch = checking_for('x86 POPCNT runtime dispatch') do
+  try_link(<<~C)
+    #if !defined(__x86_64__) && !defined(__i386__)
+    #error not x86
+    #endif
+    __attribute__((target("popcnt"))) static int f(unsigned long long x) { return __builtin_popcountll(x); }
+    int main(void) { __builtin_cpu_init(); return __builtin_cpu_supports("popcnt") ? f(1) : 0; }
+  C
+end
+append_cppflags('-DHAVE_POPCNT_DISPATCH') if popcnt_dispatch
+
 create_makefile('popcount/popcount')

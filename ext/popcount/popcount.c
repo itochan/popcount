@@ -26,13 +26,17 @@ static size_t popcount_bytes_table(const unsigned char *p, size_t len) {
   return count;
 }
 
+#ifdef HAVE_BUILTIN___BUILTIN_POPCOUNTLL /* set by Ruby's configure */
 /*
  * 8 bytes at a time with __builtin_popcountll; the remaining len % 8 bytes go
  * through the lookup table. Words are loaded with memcpy, so the buffer needs
  * no particular alignment and is never read past its end.
+ *
+ * Always inlined, so that each variant below compiles the builtin for its own
+ * target: plain x86_64 gets shifts and masks, the popcnt variant gets POPCNT.
  */
-static size_t popcount_bytes_cpu(const unsigned char *p, size_t len) {
-#ifdef HAVE_BUILTIN___BUILTIN_POPCOUNTLL /* set by Ruby's configure */
+static inline __attribute__((always_inline)) size_t
+popcount_bytes_words(const unsigned char *p, size_t len) {
   size_t count = 0;
   size_t i = 0;
   unsigned long long word;
@@ -42,8 +46,43 @@ static size_t popcount_bytes_cpu(const unsigned char *p, size_t len) {
     count += (size_t)__builtin_popcountll(word);
   }
   return count + popcount_bytes_table(p + i, len - i);
+}
+
+static size_t popcount_bytes_builtin(const unsigned char *p, size_t len) {
+  return popcount_bytes_words(p, len);
+}
+
+#ifdef HAVE_POPCNT_DISPATCH /* x86 only; see extconf.rb */
+__attribute__((target("popcnt"))) static size_t
+popcount_bytes_popcnt(const unsigned char *p, size_t len) {
+  return popcount_bytes_words(p, len);
+}
+#endif
+
+#define POPCOUNT_BYTES_CPU_DEFAULT popcount_bytes_builtin
+#define CPU_IMPLEMENTATION_DEFAULT "builtin"
 #else
-  return popcount_bytes_table(p, len);
+#define POPCOUNT_BYTES_CPU_DEFAULT popcount_bytes_table
+#define CPU_IMPLEMENTATION_DEFAULT "table"
+#endif
+
+/*
+ * The routine behind popcount / popcount_cpu. On x86 it is switched to the
+ * POPCNT variant in Init_popcount when the CPU supports it.
+ */
+static popcount_bytes_func popcount_bytes_cpu = POPCOUNT_BYTES_CPU_DEFAULT;
+static const char *cpu_implementation = CPU_IMPLEMENTATION_DEFAULT;
+
+/* POPCOUNT_DISABLE_POPCNT forces the plain builtin, to test both paths. */
+static void select_popcount_bytes_cpu(void) {
+#ifdef HAVE_POPCNT_DISPATCH
+  const char *disable = getenv("POPCOUNT_DISABLE_POPCNT");
+
+  __builtin_cpu_init();
+  if (!(disable && *disable) && __builtin_cpu_supports("popcnt")) {
+    popcount_bytes_cpu = popcount_bytes_popcnt;
+    cpu_implementation = "popcnt";
+  }
 #endif
 }
 
@@ -189,6 +228,11 @@ static void define_popcounts(VALUE klass, VALUE (*cpu)(VALUE),
 /* Exported explicitly: extconf.rb builds with -fvisibility=hidden. */
 RUBY_FUNC_EXPORTED void Init_popcount(void) {
   rb_ext_ractor_safe(true);
+
+  select_popcount_bytes_cpu();
+  /* Which routine popcount uses: "popcnt", "builtin" or "table". */
+  rb_define_const(rb_define_module("PopCount"), "CPU_IMPLEMENTATION",
+                  rb_obj_freeze(rb_str_new_cstr(cpu_implementation)));
 
   define_popcounts(rb_cString, str_popcount, str_popcount_table);
   define_popcounts(rb_cInteger, int_popcount, int_popcount_table);
