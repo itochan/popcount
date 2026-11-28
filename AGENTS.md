@@ -19,6 +19,18 @@ bundle exec rspec -e "string popcount"              # single example by name
 
 The extension is built by rake-compiler under `tmp/` and copied to `lib/popcount/`; both are git-ignored. `rake clobber` removes them. `rake build` / `rake install` / `rake release` come from `bundler/gem_tasks`, and `build` depends on `compile`.
 
+Lint and formatting (run before committing; the hk pre-commit hook does this automatically once `hk install --mise` has been run):
+
+```sh
+mise install                     # Ruby, hk, jactionlint, clang-format (versions pinned in mise.toml)
+mise exec -- hk check --all      # RuboCop, clang-format, jactionlint, whitespace/newline/merge-conflict checks
+mise exec -- hk fix --all        # apply fixes
+```
+
+- RuboCop and its plugins are managed by Bundler (`Gemfile`), not mise; `hk.pkl` runs them with `bundle exec`. Config is in `.rubocop.yml` (`TargetRubyVersion: 3.3`, double-quoted strings).
+- C code is formatted with clang-format (`.clang-format`, LLVM style). clang-format comes from mise's conda backend, so no Python is needed.
+- Renovate (`renovate.json`) updates `Gemfile`, `mise.toml` and GitHub Actions, and also the hk version in the `hk.pkl` package URLs via a regex manager. hk in `mise.toml` and `hk.pkl` is grouped into one PR, so keep them at the same version when editing by hand.
+
 ### History and roadmap
 
 The two counting algorithms originate from code written in summer 2011 (Ruby 1.9.2 era), which monkey-patched `String#popcount` / `String#popcount_cpu` (see the initial commit `6df06cb`). It was restructured into the `PopCount` class and published as 0.0.1 on 2012-06-05/06 with the toolchain of that time (Ruby 1.9.3, Bundler 1.1, RSpec 2). The toolchain was modernized in #3 (current Bundler/RSpec 3/rake-compiler, `ext/popcount/` layout).

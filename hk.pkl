@@ -1,0 +1,13 @@
+amends "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Builtins.pkl"
+
+// Shared by the implicit `check`, `fix` and `pre-commit` hooks.
+steps {
+  ["check_merge_conflict"] = Builtins.check_merge_conflict
+  ["trailing_whitespace"] = Builtins.trailing_whitespace
+  ["newlines"] = Builtins.newlines
+  // RuboCop and its plugins are managed by Bundler (Gemfile).
+  ["rubocop"] = (Builtins.rubocop) { prefix = List("bundle", "exec") }
+  ["clang_format"] = Builtins.clang_format
+  ["jactionlint"] = Builtins.jactionlint
+}

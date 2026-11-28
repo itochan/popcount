@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require_relative "lib/popcount/version"
 
 Gem::Specification.new do |spec|
@@ -13,6 +15,7 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.3"
 
   spec.metadata["homepage_uri"] = spec.homepage
+  spec.metadata["rubygems_mfa_required"] = "true"
 
   gemspec = File.basename(__FILE__)
   spec.files = IO.popen(%w[git ls-files -z], chdir: __dir__, err: IO::NULL) do |ls|
