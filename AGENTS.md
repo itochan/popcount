@@ -4,7 +4,7 @@ This file provides guidance to coding agents (Claude Code, Codex, etc.) when wor
 
 ## Overview
 
-`popcount` is a Ruby gem wrapping a C extension that adds population count (number of set bits) to `String` (raw bytes) and `Integer`. Nearly all logic lives in `ext/popcount/popcount.c`; the Ruby side is a thin loader. Supported Ruby: `>= 3.3`.
+`popcount` is a Ruby gem wrapping a C extension that adds population count (number of set bits) to `String` (raw bytes), `Integer` and `IO::Buffer`. Nearly all logic lives in `ext/popcount/popcount.c`; the Ruby side is a thin loader. Supported Ruby: `>= 3.3`.
 
 ## Commands
 
@@ -40,11 +40,11 @@ mise exec -- hk fix --all        # apply fixes
 
 The two counting algorithms originate from code written in summer 2011 (Ruby 1.9.2 era), which monkey-patched `String#popcount` / `String#popcount_cpu` (see the initial commit `6df06cb`). It was restructured into a `PopCount` class (`PopCount.new(str).count`) and published as 0.0.1 on 2012-06-05/06 with the toolchain of that time (Ruby 1.9.3, Bundler 1.1, RSpec 2). The toolchain was modernized in #3 (current Bundler/RSpec 3/rake-compiler, `ext/popcount/` layout).
 
-#10 restored `String#popcount` and added `Integer#popcount` (also fixing the C extension bugs in #4). The remaining work is tracked in GitHub issues: `IO::Buffer#popcount` (#11), hardware popcount dispatch on x86_64 (#7), and deprecation in favor of the built-in `bit_count` on Ruby 4.1+ plus the next release (#6). The version is bumped only in the release PR. Check the issues before changing the public API.
+#10 restored `String#popcount` and added `Integer#popcount` (also fixing the C extension bugs in #4); #11 added `IO::Buffer#popcount`. The remaining work is tracked in GitHub issues: hardware popcount dispatch on x86_64 (#7), and deprecation in favor of the built-in `bit_count` on Ruby 4.1+ plus the next release (#6). The version is bumped only in the release PR. Check the issues before changing the public API.
 
 ## Architecture
 
-- `ext/popcount/popcount.c` defines `String#popcount` / `#popcount_cpu` / `#popcount_table` and the same three on `Integer` (#10). Everything funnels into two byte-counting routines (lookup table and compiler builtin), so a new receiver type only needs to produce bytes. Use only the public C API (no Bignum internals); existing methods of the same name are left alone with a warning. Implementation details are commented in the source.
+- `ext/popcount/popcount.c` defines `String#popcount` / `#popcount_cpu` / `#popcount_table` and the same three on `Integer` (#10) and `IO::Buffer` (#11; only when `extconf.rb` finds Ruby's experimental IO::Buffer C interface). Everything funnels into two byte-counting routines (lookup table and compiler builtin), so a new receiver type only needs to produce bytes. Use only the public C API (no Bignum internals); existing methods of the same name are left alone with a warning. Implementation details are commented in the source.
 - `ext/popcount/extconf.rb` calls `create_makefile("popcount/popcount")`, so the extension is loaded as `popcount/popcount` from `lib/`. `--enable-werror` (passed after `--` to rake or `gem install`) makes warnings errors; Ruby's default `warnflags` already include `-Wall -Wextra`.
 - `lib/popcount.rb` only requires `popcount/version` and the extension. `PopCount` is a module holding `VERSION`; the 0.0.1 `PopCount.new(str).count` API was removed (#10).
 - Specs compare every method with a pure-Ruby reference (`unpack1("B*").count("1")`, `to_s(2).count("1")`). Load-time behavior (the warning for an already-defined method) is checked in a subprocess.

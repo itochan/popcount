@@ -8,9 +8,10 @@ Gem::Specification.new do |spec|
   spec.authors = ['itochan']
   spec.email = ['itochan315@gmail.com']
 
-  spec.summary = 'Population count (number of set bits) for String and Integer.'
-  spec.description = 'Adds String#popcount and Integer#popcount (plus #popcount_cpu and #popcount_table), ' \
-                     'implemented as a C extension using the compiler popcount builtin or a lookup table.'
+  spec.summary = 'Population count (number of set bits) for String, Integer and IO::Buffer.'
+  spec.description = 'Adds String#popcount, Integer#popcount and IO::Buffer#popcount ' \
+                     '(plus #popcount_cpu and #popcount_table), implemented as a C extension ' \
+                     'using the compiler popcount builtin or a lookup table.'
   spec.homepage = 'https://github.com/itochan/popcount'
   spec.license = 'MIT'
   spec.required_ruby_version = '>= 3.3'

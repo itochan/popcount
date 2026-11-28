@@ -11,7 +11,7 @@ RSpec.describe Integer do
     [0, 1, 2, 3, 255, 256, *boundaries, *random]
   end
 
-  %i[popcount popcount_cpu popcount_table].each do |method|
+  POPCOUNT_METHODS.each do |method|
     describe "##{method}" do
       it 'returns 0 for 0' do
         expect(0.public_send(method)).to eq 0

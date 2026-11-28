@@ -9,7 +9,7 @@ RSpec.describe String do
     str.unpack1('B*').count('1')
   end
 
-  %i[popcount popcount_cpu popcount_table].each do |method|
+  POPCOUNT_METHODS.each do |method|
     describe "##{method}" do
       it 'returns 0 for an empty string' do
         expect(''.public_send(method)).to eq 0
