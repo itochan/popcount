@@ -22,12 +22,13 @@ The extension is built by rake-compiler under `tmp/` and copied to `lib/popcount
 Lint and formatting (run before committing; the hk pre-commit hook does this automatically once `hk install --mise` has been run):
 
 ```sh
-mise install                     # Ruby, hk, jactionlint, clang-format (versions pinned in mise.toml)
-mise exec -- hk check --all      # RuboCop, clang-format, jactionlint, whitespace/newline/merge-conflict checks
+mise install                     # Ruby, hk, jactionlint, clang-format, gitleaks, typos, pkl (versions pinned in mise.toml)
+mise exec -- hk check --all      # all shared steps in hk.pkl (lint, format, secrets, spelling, file hygiene)
 mise exec -- hk fix --all        # apply fixes
 ```
 
 - RuboCop and its plugins are managed by Bundler (`Gemfile`), not mise; `hk.pkl` runs them with `bundle exec`. Config is in `.rubocop.yml` (RuboCop defaults plus `TargetRubyVersion: 3.3` and `NewCops: enable`).
+- Hooks: `pre-commit` runs the shared steps on staged files, scans only the staged changes with gitleaks, and refuses commits on `master` (`no_commit_to_branch`). `commit-msg` enforces Conventional Commits. `no_commit_to_branch` is deliberately not a shared step, so `hk check --all` still passes on `master` in CI.
 - C code is formatted with clang-format (`.clang-format`, LLVM style). clang-format comes from mise's conda backend, so no Python is needed.
 - Renovate (`renovate.json`) updates `Gemfile`, `mise.toml` and GitHub Actions, and also the hk version in the `hk.pkl` package URLs via a regex manager. hk in `mise.toml` and `hk.pkl` is grouped into one PR, so keep them at the same version when editing by hand.
 
