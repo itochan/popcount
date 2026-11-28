@@ -21,6 +21,6 @@ popcnt_dispatch = checking_for('x86 POPCNT runtime dispatch') do
     int main(void) { __builtin_cpu_init(); return __builtin_cpu_supports("popcnt") ? f(1) : 0; }
   C
 end
-append_cppflags('-DHAVE_POPCNT_DISPATCH') if popcnt_dispatch
+$defs.push('-DHAVE_POPCNT_DISPATCH') if popcnt_dispatch # rubocop:disable Style/GlobalVars -- mkmf's interface for defines
 
 create_makefile('popcount/popcount')

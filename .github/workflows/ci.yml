@@ -40,15 +40,29 @@ jobs:
         shell: bash # also on Windows, where the default PowerShell would not expand $WERROR
         env:
           WERROR: ${{ matrix.ruby == 'head' && '--disable-werror' || '--enable-werror' }}
-      - name: Ensure x86_64 dispatches to POPCNT
+      # spec/pop_count_spec.rb expects POPCNT on x86 CI; run everything again on
+      # the plain builtin as well.
+      - name: Specs without POPCNT dispatch
         if: runner.arch == 'X64'
+        run: bundle exec rspec
+        env:
+          POPCOUNT_DISABLE_POPCNT: "1"
+      # Informational: the results go to the job summary.
+      - name: Benchmark
+        if: matrix.ruby == '4.0' && matrix.os != 'macos-latest'
         shell: bash
         run: |
-          bundle exec ruby -Ilib -rpopcount -e '
-            impl = PopCount::CPU_IMPLEMENTATION
-            puts impl
-            abort "expected popcnt, got #{impl}" unless impl == "popcnt"
-          '
+          {
+            echo "### $RUNNER_OS $RUNNER_ARCH"
+            echo
+            bundle exec ruby -Ilib bench/popcount.rb
+            if [ "$RUNNER_ARCH" = X64 ]; then
+              echo
+              echo "Without POPCNT dispatch (\`POPCOUNT_DISABLE_POPCNT=1\`):"
+              echo
+              POPCOUNT_DISABLE_POPCNT=1 bundle exec ruby -Ilib bench/popcount.rb
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   asan:
     name: asan (${{ matrix.ruby }})
@@ -77,39 +91,6 @@ jobs:
       - run: bundle exec rake clobber compile spec -- "$WERROR"
         env:
           WERROR: ${{ matrix.ruby == 'ruby-asan' && '--disable-werror' || '--enable-werror' }}
-
-  bench:
-    name: bench (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-26.04-arm, windows-latest]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
-        with:
-          ruby-version: "4.0"
-          bundler-cache: true
-      - run: bundle exec rake compile
-      # Informational: the results go to the job summary.
-      - name: Benchmark
-        shell: bash
-        run: |
-          {
-            echo "### $RUNNER_OS $RUNNER_ARCH"
-            echo
-            bundle exec ruby -Ilib bench/popcount.rb
-            if [ "$RUNNER_ARCH" = X64 ]; then
-              echo
-              echo "Without POPCNT dispatch (\`POPCOUNT_DISABLE_POPCNT=1\`):"
-              echo
-              POPCOUNT_DISABLE_POPCNT=1 bundle exec ruby -Ilib bench/popcount.rb
-            fi
-          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   lint:
     runs-on: ubuntu-latest

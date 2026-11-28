@@ -58,31 +58,32 @@ popcount_bytes_popcnt(const unsigned char *p, size_t len) {
   return popcount_bytes_words(p, len);
 }
 #endif
-
-#define POPCOUNT_BYTES_CPU_DEFAULT popcount_bytes_builtin
-#define CPU_IMPLEMENTATION_DEFAULT "builtin"
-#else
-#define POPCOUNT_BYTES_CPU_DEFAULT popcount_bytes_table
-#define CPU_IMPLEMENTATION_DEFAULT "table"
 #endif
 
-/*
- * The routine behind popcount / popcount_cpu. On x86 it is switched to the
- * POPCNT variant in Init_popcount when the CPU supports it.
- */
-static popcount_bytes_func popcount_bytes_cpu = POPCOUNT_BYTES_CPU_DEFAULT;
-static const char *cpu_implementation = CPU_IMPLEMENTATION_DEFAULT;
+/* The routine behind popcount / popcount_cpu, chosen once in Init_popcount. */
+static popcount_bytes_func popcount_bytes_cpu;
 
-/* POPCOUNT_DISABLE_POPCNT forces the plain builtin, to test both paths. */
-static void select_popcount_bytes_cpu(void) {
+/*
+ * Picks popcount_bytes_cpu and returns its name. On x86 the POPCNT variant is
+ * used when the CPU has POPCNT, unless POPCOUNT_DISABLE_POPCNT is set (so CI
+ * can run the specs on both paths).
+ */
+static const char *select_popcount_bytes_cpu(void) {
 #ifdef HAVE_POPCNT_DISPATCH
   const char *disable = getenv("POPCOUNT_DISABLE_POPCNT");
 
   __builtin_cpu_init();
   if (!(disable && *disable) && __builtin_cpu_supports("popcnt")) {
     popcount_bytes_cpu = popcount_bytes_popcnt;
-    cpu_implementation = "popcnt";
+    return "popcnt";
   }
+#endif
+#ifdef HAVE_BUILTIN___BUILTIN_POPCOUNTLL
+  popcount_bytes_cpu = popcount_bytes_builtin;
+  return "builtin";
+#else
+  popcount_bytes_cpu = popcount_bytes_table;
+  return "table";
 #endif
 }
 
@@ -229,10 +230,9 @@ static void define_popcounts(VALUE klass, VALUE (*cpu)(VALUE),
 RUBY_FUNC_EXPORTED void Init_popcount(void) {
   rb_ext_ractor_safe(true);
 
-  select_popcount_bytes_cpu();
-  /* Which routine popcount uses: "popcnt", "builtin" or "table". */
+  /* A diagnostic name for the routine behind popcount, e.g. "popcnt". */
   rb_define_const(rb_define_module("PopCount"), "CPU_IMPLEMENTATION",
-                  rb_obj_freeze(rb_str_new_cstr(cpu_implementation)));
+                  rb_interned_str_cstr(select_popcount_bytes_cpu()));
 
   define_popcounts(rb_cString, str_popcount, str_popcount_table);
   define_popcounts(rb_cInteger, int_popcount, int_popcount_table);
