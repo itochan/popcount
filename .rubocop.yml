@@ -5,14 +5,3 @@ plugins:
 AllCops:
   TargetRubyVersion: 3.3
   NewCops: enable
-
-Style/StringLiterals:
-  EnforcedStyle: double_quotes
-
-Style/StringLiteralsInInterpolation:
-  EnforcedStyle: double_quotes
-
-# Spec files are named after the gem (popcount_spec.rb), not PopCount -> pop_count.
-RSpec/SpecFilePathFormat:
-  CustomTransform:
-    PopCount: popcount

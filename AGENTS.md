@@ -13,7 +13,7 @@ bundle install
 bundle exec rake                 # clobber, compile, spec (the default task)
 bundle exec rake compile         # build the extension into lib/popcount/popcount.{bundle,so}
 bundle exec rspec                                   # all specs (requires a prior `rake compile`)
-bundle exec rspec spec/popcount_spec.rb:2           # single example by line
+bundle exec rspec spec/pop_count_spec.rb:4          # single example by line
 bundle exec rspec -e "string popcount"              # single example by name
 ```
 
@@ -27,7 +27,7 @@ mise exec -- hk check --all      # RuboCop, clang-format, jactionlint, whitespac
 mise exec -- hk fix --all        # apply fixes
 ```
 
-- RuboCop and its plugins are managed by Bundler (`Gemfile`), not mise; `hk.pkl` runs them with `bundle exec`. Config is in `.rubocop.yml` (`TargetRubyVersion: 3.3`, double-quoted strings).
+- RuboCop and its plugins are managed by Bundler (`Gemfile`), not mise; `hk.pkl` runs them with `bundle exec`. Config is in `.rubocop.yml` (RuboCop defaults plus `TargetRubyVersion: 3.3` and `NewCops: enable`).
 - C code is formatted with clang-format (`.clang-format`, LLVM style). clang-format comes from mise's conda backend, so no Python is needed.
 - Renovate (`renovate.json`) updates `Gemfile`, `mise.toml` and GitHub Actions, and also the hk version in the `hk.pkl` package URLs via a regex manager. hk in `mise.toml` and `hk.pkl` is grouped into one PR, so keep them at the same version when editing by hand.
 
