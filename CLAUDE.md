@@ -29,7 +29,7 @@ The `Rakefile` only loads `bundler/gem_tasks` (`rake build`, `rake install`, `ra
 
 ### Target environment: written for 2012 Ruby, being modernized
 
-The current code was written on 2012-06-05/06 and assumes the toolchain of that time: Ruby 1.9.3 (latest stable then was 1.9.3-p194), Bundler 1.1.x, RSpec 2.10+ and SimpleCov 0.6.x. Several things that look broken today are just era-appropriate for that toolchain:
+The current code was written on 2012-06-05/06 and assumes the toolchain of that time: Ruby 1.9.3 (latest stable then was 1.9.3-p194), Bundler 1.1.x, RSpec 2.10+ and SimpleCov 0.6.x. The two counting algorithms themselves originate from code written in summer 2011 (Ruby 1.9.2 era), which monkey-patched `String#popcount` / `String#popcount_cpu` (see the initial commit `6df06cb`); it was restructured into the `PopCount` class and packaged as a gem on 2012-06-05/06, so the 2012 toolchain is the baseline. Several things that look broken today are just era-appropriate for that toolchain:
 
 - `source :rubygems` in `Gemfile` (valid in Bundler 1.x; modern Bundler rejects it, so `bundle install` fails on current Ruby).
 - `config.treat_symbols_as_metadata_keys_with_true_values` in `spec/spec_helper.rb` and the `.should` syntax in specs (RSpec 2; removed/deprecated in RSpec 3).
