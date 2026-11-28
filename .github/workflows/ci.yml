@@ -37,6 +37,7 @@ jobs:
       # Compiler warnings are errors, except on ruby-head whose headers may add
       # deprecations unrelated to this gem.
       - run: bundle exec rake clobber compile spec -- "$WERROR"
+        shell: bash # also on Windows, where the default PowerShell would not expand $WERROR
         env:
           WERROR: ${{ matrix.ruby == 'head' && '--disable-werror' || '--enable-werror' }}
 
