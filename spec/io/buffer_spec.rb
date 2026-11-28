@@ -1,27 +1,16 @@
 # frozen_string_literal: true
 
-require 'tempfile'
-
 RSpec.describe IO::Buffer do
   # IO::Buffer itself warns that it is experimental; that warning is Ruby's.
+  # The methods are only defined when extconf.rb finds IO::Buffer's experimental C API.
+  before { skip 'IO::Buffer C API not available' unless described_class.method_defined?(:popcount_table) }
+
   around do |example|
     experimental = Warning[:experimental]
     Warning[:experimental] = false
     example.run
   ensure
     Warning[:experimental] = experimental
-  end
-
-  def reference(buffer)
-    buffer.get_string.unpack1('B*').count('1')
-  end
-
-  def with_mapped_buffer(bytes)
-    Tempfile.create(['popcount', '.bin'], binmode: true) do |file|
-      file.write(bytes)
-      file.flush
-      yield described_class.map(file, nil, 0, described_class::READONLY)
-    end
   end
 
   POPCOUNT_METHODS.each do |method|
@@ -36,17 +25,17 @@ RSpec.describe IO::Buffer do
 
       it 'counts every byte for lengths 0 to 33, around multiples of 8' do
         buffers = (0..33).map { |len| described_class.for(Random.new(len).bytes(len)) }
-        expect(buffers.map(&method)).to eq(buffers.map { |buffer| reference(buffer) })
+        expect(buffers.map(&method)).to eq(buffers.map { |buffer| reference_popcount(buffer.get_string) })
       end
 
       it 'counts only the bytes of a slice' do
         expect(described_class.for("\xFF\x00\x0F\xFF".b).slice(1, 2).public_send(method)).to eq 4
       end
 
-      it 'counts a buffer mapped from a file' do
-        with_mapped_buffer(Random.new(1).bytes(4099)) do |buffer|
-          expect(buffer.public_send(method)).to eq reference(buffer)
-        end
+      it 'counts a memory-mapped buffer' do
+        bytes = Random.new(1).bytes(4099)
+        buffer = described_class.new(bytes.bytesize, described_class::MAPPED).tap { |b| b.set_string(bytes) }
+        expect(buffer.public_send(method)).to eq reference_popcount(bytes)
       end
     end
   end

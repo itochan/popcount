@@ -32,7 +32,7 @@ require "popcount"
 IO::Buffer.for("Ruby").popcount # => 16 (counts binary data without copying it into a String)
 ```
 
-`String`, `Integer` and `IO::Buffer` each get three methods that always return the same result:
+Each of these classes gets three methods that always return the same result:
 
 | Method | Implementation |
 |---|---|
