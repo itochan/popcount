@@ -1,18 +1,26 @@
-# -*- encoding: utf-8 -*-
-require File.expand_path('../lib/popcount/version', __FILE__)
+require_relative "lib/popcount/version"
 
-Gem::Specification.new do |gem|
-  gem.authors       = ["itochan"]
-  gem.email         = ["itochan315@gmail.com"]
-  gem.description   = %q{This is library PopCount on Ruby.}
-  gem.summary       = %q{PopCount on Ruby.}
-  gem.homepage      = "https://github.com/itochan/popcount"
+Gem::Specification.new do |spec|
+  spec.name = "popcount"
+  spec.version = PopCount::VERSION
+  spec.authors = ["itochan"]
+  spec.email = ["itochan315@gmail.com"]
 
-  gem.files         = `git ls-files`.split($\)
-  gem.executables   = gem.files.grep(%r{^bin/}).map{ |f| File.basename(f) }
-  gem.test_files    = gem.files.grep(%r{^(test|spec|features)/})
-  gem.name          = "popcount"
-  gem.require_paths = ["lib"]
-  gem.extensions    = ["ext/extconf.rb"]
-  gem.version       = PopCount::VERSION
+  spec.summary = "PopCount on Ruby."
+  spec.description = "This is library PopCount on Ruby."
+  spec.homepage = "https://github.com/itochan/popcount"
+  spec.license = "MIT"
+  spec.required_ruby_version = ">= 3.3"
+
+  spec.metadata["homepage_uri"] = spec.homepage
+
+  gemspec = File.basename(__FILE__)
+  spec.files = IO.popen(%w[git ls-files -z], chdir: __dir__, err: IO::NULL) do |ls|
+    ls.readlines("\x0", chomp: true).reject do |f|
+      (f == gemspec) ||
+        f.start_with?(*%w[bin/ Gemfile .rspec spec/ .gitignore renovate.json AGENTS.md CLAUDE.md])
+    end
+  end
+  spec.require_paths = ["lib"]
+  spec.extensions = ["ext/popcount/extconf.rb"]
 end
