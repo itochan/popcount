@@ -1,5 +1,5 @@
-require "popcount/version"
-require File.join(File.dirname(__FILE__), "..", "ext", "popcount")
+require_relative "popcount/version"
+require "popcount/popcount"
 
 class PopCount
 end

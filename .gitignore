@@ -30,3 +30,9 @@ tmp
 # Executables
 *.exe
 *.out
+
+# RSpec
+.rspec_status
+
+# Debug symbols (macOS)
+*.dSYM
