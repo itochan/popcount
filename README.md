@@ -44,11 +44,11 @@ The extension needs GCC or Clang (including RubyInstaller on Windows); with othe
 
 ### Migrating from 0.0.1
 
-`PopCount.new(str).count` and `#count_cpu` still work but are deprecated. Run with `-W:deprecated` to see the warning.
+1.0.0 removes the `PopCount` class API. `PopCount` is now only a namespace for `PopCount::VERSION`.
 
 ```ruby
-PopCount.new("Ruby").count     # deprecated
-"Ruby".popcount                # use this instead
+PopCount.new("Ruby").count     # 0.0.1; NoMethodError in 1.0.0
+"Ruby".popcount                # 1.0.0
 ```
 
 ## Development

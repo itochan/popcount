@@ -4,7 +4,7 @@ require 'open3'
 require 'rbconfig'
 
 # Runs Ruby code in a separate process with this gem on the load path, for
-# behavior that happens once per process (load-time and deprecation warnings).
+# behavior that happens once per process (load-time warnings).
 module RubyProcess
   LIB = File.expand_path('../../lib', __dir__)
 
