@@ -21,7 +21,8 @@ Gem::Specification.new do |spec|
   spec.files = IO.popen(%w[git ls-files -z], chdir: __dir__, err: IO::NULL) do |ls|
     ls.readlines("\x0", chomp: true).reject do |f|
       (f == gemspec) ||
-        f.start_with?(*%w[bin/ Gemfile .rspec spec/ .gitignore renovate.json AGENTS.md CLAUDE.md])
+        # Dotfiles (.rubocop.yml, .clang-format, ...) and repo-only tooling are not packaged.
+        f.start_with?(*%w[. bin/ spec/ Gemfile AGENTS.md CLAUDE.md hk.pkl mise.toml renovate.json])
     end
   end
   spec.require_paths = ['lib']
