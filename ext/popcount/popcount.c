@@ -123,9 +123,9 @@ static const char *const popcount_method_names[POPCOUNT_METHOD_COUNT] = {
 static ID popcount_method_ids[POPCOUNT_METHOD_COUNT];
 static VALUE receiver_classes[RECEIVER_COUNT];
 /*
- * Bit i is set while popcount_method_names[i] has yet to warn. It is 0 for a
- * class without a built-in bit_count, and drops to 0 once all three methods
- * have warned, so the usual cost is a single check.
+ * Bit i is set while this gem's popcount_method_names[i] has yet to warn. It
+ * is 0 for a class without a built-in bit_count, and drops to 0 once every
+ * method this gem defined has warned, so the usual cost is a single check.
  */
 static unsigned pending_warnings[RECEIVER_COUNT];
 
@@ -187,28 +187,39 @@ static VALUE str_popcount_table(VALUE self) {
   return str_popcount_with(self, popcount_bytes_table);
 }
 
+NORETURN(static void raise_negative_integer(void));
+static void raise_negative_integer(void) {
+  rb_raise(rb_eArgError, "popcount is undefined for negative integers");
+}
+
 static VALUE int_popcount_with(VALUE num, popcount_bytes_func f) {
+  size_t size;
+  VALUE tmp;
+  unsigned char *bytes;
+  size_t count;
+
   warn_if_superseded(RECEIVER_INTEGER);
-  if (FIXNUM_P(num) ? FIX2LONG(num) < 0 : RBIGNUM_NEGATIVE_P(num)) {
-    rb_raise(rb_eArgError, "popcount is undefined for negative integers");
-  }
-
   if (FIXNUM_P(num)) {
-    unsigned long long word = (unsigned long long)FIX2LONG(num);
+    long value = FIX2LONG(num);
+    unsigned long long word;
 
+    if (value < 0) {
+      raise_negative_integer();
+    }
+    word = (unsigned long long)value;
     return SIZET2NUM(f((const unsigned char *)&word, sizeof(word)));
-  } else {
-    /* Pack the (non-negative) Bignum into bytes with the public API. */
-    size_t size = rb_absint_size(num, NULL);
-    VALUE tmp;
-    unsigned char *bytes = ALLOCV_N(unsigned char, tmp, size);
-    size_t count;
-
-    rb_integer_pack(num, bytes, size, 1, 0, INTEGER_PACK_LITTLE_ENDIAN);
-    count = f(bytes, size);
-    ALLOCV_END(tmp);
-    return SIZET2NUM(count);
   }
+
+  if (RBIGNUM_NEGATIVE_P(num)) {
+    raise_negative_integer();
+  }
+  /* Pack the Bignum into bytes with the public API. */
+  size = rb_absint_size(num, NULL);
+  bytes = ALLOCV_N(unsigned char, tmp, size);
+  rb_integer_pack(num, bytes, size, 1, 0, INTEGER_PACK_LITTLE_ENDIAN);
+  count = f(bytes, size);
+  ALLOCV_END(tmp);
+  return SIZET2NUM(count);
 }
 
 /*
@@ -249,6 +260,13 @@ static VALUE io_buffer_popcount_with(VALUE buffer, popcount_bytes_func f) {
 
   warn_if_superseded(RECEIVER_IO_BUFFER);
   rb_io_buffer_get_bytes_for_reading(buffer, &base, &size);
+  /*
+   * An empty buffer (IO::Buffer.new(0), a freed buffer) has no memory, so
+   * base is NULL, and NULL + 0 in the routines is undefined before C2y.
+   */
+  if (size == 0) {
+    return INT2FIX(0);
+  }
   return SIZET2NUM(f(base, size));
 }
 
@@ -277,17 +295,21 @@ static VALUE io_buffer_popcount_table(VALUE self) {
 }
 #endif
 
-/* Defines klass#name unless something else already defines it. */
-static void define_popcount(VALUE klass, const char *name,
-                            VALUE (*func)(VALUE)) {
+/*
+ * Defines klass#name unless something else already defines it. Returns
+ * whether it defined the method.
+ */
+static int define_popcount(VALUE klass, const char *name,
+                           VALUE (*func)(VALUE)) {
   /* 1 (BOUND_PRIVATE) ignores private methods, e.g. a top-level def. */
   if (rb_method_boundp(klass, rb_intern(name), 1)) {
     rb_warn("%" PRIsVALUE
             "#%s is already defined; popcount does not override it",
             rb_class_name(klass), name);
-    return;
+    return 0;
   }
   rb_define_method(klass, name, func, 0);
+  return 1;
 }
 
 /*
@@ -306,7 +328,10 @@ static void define_popcounts(VALUE klass, enum receiver receiver,
     pending_warnings[receiver] = (1u << POPCOUNT_METHOD_COUNT) - 1;
   }
   for (i = 0; i < POPCOUNT_METHOD_COUNT; i++) {
-    define_popcount(klass, popcount_method_names[i], funcs[i]);
+    if (!define_popcount(klass, popcount_method_names[i], funcs[i])) {
+      /* The existing method is not this gem's, so it never warns. */
+      pending_warnings[receiver] &= ~(1u << i);
+    }
   }
 }
 
