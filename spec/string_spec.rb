@@ -1,8 +1,5 @@
 # frozen_string_literal: true
 
-require 'open3'
-require 'rbconfig'
-
 RSpec.describe String do
   POPCOUNT_METHODS.each do |method|
     describe "##{method}" do
@@ -34,11 +31,15 @@ RSpec.describe String do
     end
   end
 
-  # Load-time behavior, so it needs a fresh process.
   it 'keeps an existing String#popcount and warns at load time', :aggregate_failures do
-    code = 'class String; def popcount = :mine; end; require "popcount"; p "a".popcount'
-    stdout, stderr, = Open3.capture3(RbConfig.ruby, '-I', File.expand_path('../lib', __dir__), '-e', code)
+    stdout, stderr = run_ruby('class String; def popcount = :mine; end; require "popcount"; p "a".popcount')
     expect(stdout).to eq ":mine\n"
     expect(stderr).to include('String#popcount is already defined')
+  end
+
+  # Ruby 4.1+ (ruby-head in CI): the built-in method must give the same counts.
+  it 'agrees with the built-in String#bit_count', if: described_class.method_defined?(:bit_count) do
+    strings = (0..33).map { |len| Random.new(len).bytes(len) }
+    expect(strings.map(&:popcount)).to eq(strings.map(&:bit_count))
   end
 end

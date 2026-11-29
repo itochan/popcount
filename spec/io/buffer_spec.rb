@@ -39,4 +39,10 @@ RSpec.describe IO::Buffer do
       end
     end
   end
+
+  # Ruby 4.1+ (ruby-head in CI): the built-in method must give the same counts.
+  it 'agrees with the built-in IO::Buffer#bit_count', if: described_class.method_defined?(:bit_count) do
+    buffers = (0..33).map { |len| described_class.for(Random.new(len).bytes(len)) }
+    expect(buffers.map(&:popcount)).to eq(buffers.map(&:bit_count))
+  end
 end

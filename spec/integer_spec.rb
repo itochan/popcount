@@ -30,4 +30,9 @@ RSpec.describe Integer do
       end
     end
   end
+
+  # Ruby 4.1+ (ruby-head in CI): the built-in method must give the same counts.
+  it 'agrees with the built-in Integer#bit_count', if: described_class.method_defined?(:bit_count) do
+    expect(values.map(&:popcount)).to eq(values.map(&:bit_count))
+  end
 end
