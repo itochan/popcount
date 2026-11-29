@@ -20,24 +20,24 @@ RSpec.describe PopCount do
     end
   end
 
-  # Ruby 4.1 adds a built-in bit_count. Defining String#bit_count before loading
-  # the gem simulates that on any Ruby; Integer warns only on a Ruby that really
-  # has Integer#bit_count (ruby-head in CI).
+  # Ruby 4.1 adds a built-in bit_count. extconf.rb records which classes have
+  # one when the extension is built, so the warnings need a Ruby that really has
+  # it (ruby-head in CI); a bit_count defined in Ruby code never counts.
   describe 'deprecation when a class has a built-in bit_count' do
+    string_builtin = String.method_defined?(:bit_count)
+
     let(:code) do
-      <<~RUBY
-        class String; def bit_count = :core; end
+      <<~CODE
         require "popcount"
-        3.times { "Ruby".popcount; "Ruby".popcount_cpu; "Ruby".popcount_table; 255.popcount }
+        Warning[:experimental] = false
+        3.times { "Ruby".popcount; "Ruby".popcount_cpu; "Ruby".popcount_table; 255.popcount; IO::Buffer.for("a").popcount }
         p "Ruby".popcount
-      RUBY
+      CODE
     end
-    let(:warnings) do
-      expected = POPCOUNT_METHODS.map { |method| ['String', method] }
-      expected << %w[Integer popcount] if Integer.method_defined?(:bit_count)
-      expected.map do |klass, method|
-        "-e:3: warning: #{klass}##{method} is deprecated; use #{klass}#bit_count (built in since Ruby 4.1)\n"
-      end
+
+    def deprecation(klass, method)
+      "-e:3: warning: #{klass}##{method} is deprecated; " \
+        "use #{klass}#bit_count (built in since Ruby 4.1; the popcount gem is no longer needed)\n"
     end
 
     # Only this gem's warnings are compared: -W:deprecated (or RUBYOPT) can
@@ -46,8 +46,11 @@ RSpec.describe PopCount do
       stderr.lines.grep(/#popcount\w* is deprecated/)
     end
 
-    it 'warns once per method with -W:deprecated, only for classes with bit_count' do
-      expect(popcount_warnings(run_ruby(code, '-W:deprecated')[1])).to eq warnings
+    it 'warns once per method with -W:deprecated, only for classes with a built-in bit_count', if: string_builtin do
+      others = [Integer, IO::Buffer].select { |klass| klass.method_defined?(:bit_count) }
+      expected = POPCOUNT_METHODS.map { |method| deprecation(String, method) } +
+                 others.map { |klass| deprecation(klass, :popcount) }
+      expect(popcount_warnings(run_ruby(code, '-W:deprecated')[1])).to eq expected
     end
 
     it "is silent by default and keeps counting with this gem's routines", :aggregate_failures do
@@ -56,28 +59,34 @@ RSpec.describe PopCount do
       expect(stdout).to eq "16\n"
     end
 
-    context 'when one of the methods was already defined' do
+    context 'when one of the methods was already defined', if: string_builtin do
       let(:code) do
-        <<~RUBY
-          class String; def bit_count = :core; def popcount = :mine; end
+        <<~CODE
+          class String; def popcount = :mine; end
           require "popcount"
           3.times { "Ruby".popcount; "Ruby".popcount_cpu; "Ruby".popcount_table }
-        RUBY
-      end
-      let(:warnings) do
-        %w[popcount_cpu popcount_table].map do |method|
-          "-e:3: warning: String##{method} is deprecated; use String#bit_count (built in since Ruby 4.1)\n"
-        end
+        CODE
       end
 
       it 'warns only for the methods it defined' do
-        expect(popcount_warnings(run_ruby(code, '-W:deprecated')[1])).to eq warnings
+        expected = %i[popcount_cpu popcount_table].map { |method| deprecation(String, method) }
+        expect(popcount_warnings(run_ruby(code, '-W:deprecated')[1])).to eq expected
       end
     end
 
-    it 'ignores a private bit_count (e.g. a top-level def on Ruby < 4.1)', unless: String.method_defined?(:bit_count) do
-      _, stderr = run_ruby('def bit_count(x) = 0; require "popcount"; "a".popcount', '-W:deprecated')
-      expect(popcount_warnings(stderr)).to be_empty
+    context 'when bit_count is defined in Ruby code (e.g. a backport on Ruby < 4.1)', unless: string_builtin do
+      let(:code) do
+        <<~CODE
+          class String; def bit_count = 0; end
+          class Integer; def bit_count = 0; end
+          require "popcount"
+          "Ruby".popcount; 255.popcount
+        CODE
+      end
+
+      it 'does not warn' do
+        expect(popcount_warnings(run_ruby(code, '-W:deprecated')[1])).to be_empty
+      end
     end
   end
 end
