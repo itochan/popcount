@@ -21,6 +21,20 @@ RSpec.describe Integer do
         expect(values.map(&method)).to eq(values.map { |n| n.to_s(2).count('1') })
       end
 
+      it 'counts single bits and all-ones values of every width up to 200 bits', :aggregate_failures do
+        widths = (0..200).to_a
+        expect(widths.map { |width| (2**width).public_send(method) }).to all(eq 1)
+        expect(widths.map { |width| ((2**width) - 1).public_send(method) }).to eq widths
+      end
+
+      it 'counts a Bignum of a million bits' do
+        expect(((2**1_000_000) - 1).public_send(method)).to eq 1_000_000
+      end
+
+      it 'takes no arguments' do
+        expect { 255.public_send(method, 1) }.to raise_error(ArgumentError)
+      end
+
       it 'raises ArgumentError for a negative Fixnum' do
         expect { -1.public_send(method) }.to raise_error(ArgumentError, /negative/)
       end

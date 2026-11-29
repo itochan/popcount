@@ -44,6 +44,33 @@ RSpec.describe IO::Buffer do
         expect(described_class.for("\xFF\x00\x0F\xFF".b).slice(1, 2).public_send(method)).to eq 4
       end
 
+      # Slices start at any address and end anywhere, like the String tail cases.
+      it 'counts slices at every offset from 0 to 15 and length from 0 to 33' do
+        source = described_class.for(Random.new(3).bytes(64))
+        slices = (0..15).flat_map { |offset| (0..33).map { |length| source.slice(offset, length) } }
+        expect(slices.map(&method)).to eq(slices.map { |slice| reference_popcount(slice.get_string) })
+      end
+
+      it 'counts a read-only buffer for a frozen String' do
+        buffer = described_class.for('Ruby'.b.freeze)
+        expect([buffer.readonly?, buffer.public_send(method)]).to eq [true, 16]
+      end
+
+      it 'counts the bytes written into the buffer after it was created' do
+        buffer = described_class.new(16).tap(&:clear)
+        buffer.set_value(:u64, 8, (2**64) - 1)
+        expect(buffer.public_send(method)).to eq 64
+      end
+
+      it 'counts while the buffer is locked' do
+        buffer = described_class.new(8).tap { |b| b.clear(0xFF) }
+        expect(buffer.locked { buffer.public_send(method) }).to eq 64
+      end
+
+      it 'takes no arguments' do
+        expect { described_class.new(1).public_send(method, 1) }.to raise_error(ArgumentError)
+      end
+
       it 'counts a memory-mapped buffer' do
         bytes = Random.new(1).bytes(4099)
         buffer = described_class.new(bytes.bytesize, described_class::MAPPED).tap { |b| b.set_string(bytes) }

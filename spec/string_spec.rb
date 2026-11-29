@@ -26,6 +26,33 @@ RSpec.describe String do
         expect('あいう'.public_send(method)).to eq reference_popcount('あいう')
       end
 
+      it 'counts the same bytes in any encoding, even an invalid one' do
+        bytes = "\xE3\x81\x82\xFF\x00".b
+        encoded = [Encoding::UTF_8, Encoding::UTF_16LE, Encoding::Shift_JIS, Encoding::US_ASCII].map do |encoding|
+          bytes.dup.force_encoding(encoding)
+        end
+        expect(encoded.map(&method)).to all(eq reference_popcount(bytes))
+      end
+
+      it 'returns 0 for NUL bytes' do
+        expect(("\0" * 100).public_send(method)).to eq 0
+      end
+
+      # A long substring shares its parent's buffer, so it can start at any address.
+      it 'counts substrings starting at every byte offset' do
+        str = Random.new(2).bytes(256)
+        subs = (0..15).map { |offset| str.byteslice(offset, 100) }
+        expect(subs.map(&method)).to eq(subs.map { |sub| reference_popcount(sub) })
+      end
+
+      it 'counts an instance of a String subclass' do
+        expect(Class.new(described_class).new('Ruby').public_send(method)).to eq 16
+      end
+
+      it 'takes no arguments' do
+        expect { 'Ruby'.public_send(method, 1) }.to raise_error(ArgumentError)
+      end
+
       it 'counts a large string' do
         str = Random.new(1).bytes((1 << 20) + 3)
         expect(str.public_send(method)).to eq reference_popcount(str)
