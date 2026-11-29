@@ -92,15 +92,19 @@ jobs:
 
       # Created through the API rather than by rake release, which would also
       # push master and fail once master has moved past this commit. With the
-      # tag in place, rake release skips its git push.
+      # tag in place, rake release skips its git push. Annotated with the same
+      # message as rake release (and v0.0.1): a tag object, then its ref.
       - name: Create the tag
         if: steps.check.outputs.skip == 'false' && steps.check.outputs.gem == 'missing'
         env:
+          VERSION: ${{ steps.check.outputs.version }}
           TAG: ${{ steps.check.outputs.tag }}
           TAG_SHA: ${{ steps.check.outputs.tag_sha }}
         run: |
           if [ -z "$TAG_SHA" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" > /dev/null
+            tag_object=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
+              -f "tag=$TAG" -f "message=Version $VERSION" -f "object=$GITHUB_SHA" -f type=commit --jq .sha)
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$tag_object" > /dev/null
           elif [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
             echo "::error::$TAG points to $TAG_SHA, not $GITHUB_SHA; re-run the workflow run for that commit"
             exit 1
