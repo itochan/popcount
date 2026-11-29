@@ -104,10 +104,63 @@ static const char *select_popcount_bytes_cpu(void) {
 #endif
 }
 
-static VALUE str_popcount_with(VALUE str, popcount_bytes_func f) {
-  const unsigned char *p = (const unsigned char *)RSTRING_PTR(str);
+/*
+ * Ruby 4.1 adds String#bit_count, Integer#bit_count and IO::Buffer#bit_count.
+ * For a class that has it, each popcount method warns once per process with
+ * category :deprecated (shown with -W:deprecated) and keeps counting with this
+ * gem's routines. The flags may race across Ractors; the worst case is a
+ * duplicate warning.
+ */
+enum receiver {
+  RECEIVER_STRING,
+  RECEIVER_INTEGER,
+  RECEIVER_IO_BUFFER,
+  RECEIVER_COUNT
+};
+#define POPCOUNT_METHOD_COUNT 3
+static const char *const popcount_method_names[POPCOUNT_METHOD_COUNT] = {
+    "popcount", "popcount_cpu", "popcount_table"};
+static ID popcount_method_ids[POPCOUNT_METHOD_COUNT];
+static VALUE receiver_classes[RECEIVER_COUNT];
+/*
+ * Bit i is set while popcount_method_names[i] has yet to warn. It is 0 for a
+ * class without a built-in bit_count, and drops to 0 once all three methods
+ * have warned, so the usual cost is a single check.
+ */
+static unsigned pending_warnings[RECEIVER_COUNT];
 
-  return SIZET2NUM(f(p, (size_t)RSTRING_LEN(str)));
+static void warn_if_superseded(enum receiver receiver) {
+  ID method;
+  int i;
+
+  if (!pending_warnings[receiver]) {
+    return;
+  }
+  method = rb_frame_this_func(); /* the defined name, even through an alias */
+  for (i = 0; i < POPCOUNT_METHOD_COUNT; i++) {
+    if (method == popcount_method_ids[i]) {
+      if (pending_warnings[receiver] & (1u << i)) {
+        VALUE name = rb_class_name(receiver_classes[receiver]);
+
+        pending_warnings[receiver] &= ~(1u << i);
+        rb_category_warn(RB_WARN_CATEGORY_DEPRECATED,
+                         "%" PRIsVALUE "#%s is deprecated; use %" PRIsVALUE
+                         "#bit_count (built in since Ruby 4.1)",
+                         name, popcount_method_names[i], name);
+      }
+      break;
+    }
+  }
+}
+
+static VALUE str_popcount_with(VALUE str, popcount_bytes_func f) {
+  /*
+   * Warn before reading the bytes: a Warning.warn override can run Ruby code
+   * that resizes str, so its pointer and length must be fetched afterwards.
+   */
+  warn_if_superseded(RECEIVER_STRING);
+  return SIZET2NUM(
+      f((const unsigned char *)RSTRING_PTR(str), (size_t)RSTRING_LEN(str)));
 }
 
 /*
@@ -135,6 +188,7 @@ static VALUE str_popcount_table(VALUE self) {
 }
 
 static VALUE int_popcount_with(VALUE num, popcount_bytes_func f) {
+  warn_if_superseded(RECEIVER_INTEGER);
   if (FIXNUM_P(num) ? FIX2LONG(num) < 0 : RBIGNUM_NEGATIVE_P(num)) {
     rb_raise(rb_eArgError, "popcount is undefined for negative integers");
   }
@@ -193,6 +247,7 @@ static VALUE io_buffer_popcount_with(VALUE buffer, popcount_bytes_func f) {
   const void *base;
   size_t size;
 
+  warn_if_superseded(RECEIVER_IO_BUFFER);
   rb_io_buffer_get_bytes_for_reading(buffer, &base, &size);
   return SIZET2NUM(f(base, size));
 }
@@ -225,7 +280,8 @@ static VALUE io_buffer_popcount_table(VALUE self) {
 /* Defines klass#name unless something else already defines it. */
 static void define_popcount(VALUE klass, const char *name,
                             VALUE (*func)(VALUE)) {
-  if (rb_method_boundp(klass, rb_intern(name), 0)) {
+  /* 1 (BOUND_PRIVATE) ignores private methods, e.g. a top-level def. */
+  if (rb_method_boundp(klass, rb_intern(name), 1)) {
     rb_warn("%" PRIsVALUE
             "#%s is already defined; popcount does not override it",
             rb_class_name(klass), name);
@@ -236,26 +292,43 @@ static void define_popcount(VALUE klass, const char *name,
 
 /*
  * popcount and popcount_cpu share popcount_bytes_cpu (chosen at load time);
- * popcount_table always uses the lookup table.
+ * popcount_table always uses the lookup table. Also records whether klass has
+ * a built-in bit_count, which makes these methods warn (see
+ * warn_if_superseded).
  */
-static void define_popcounts(VALUE klass, VALUE (*cpu)(VALUE),
-                             VALUE (*table)(VALUE)) {
-  define_popcount(klass, "popcount", cpu);
-  define_popcount(klass, "popcount_cpu", cpu);
-  define_popcount(klass, "popcount_table", table);
+static void define_popcounts(VALUE klass, enum receiver receiver,
+                             VALUE (*cpu)(VALUE), VALUE (*table)(VALUE)) {
+  VALUE (*const funcs[POPCOUNT_METHOD_COUNT])(VALUE) = {cpu, cpu, table};
+  int i;
+
+  receiver_classes[receiver] = klass;
+  if (rb_method_boundp(klass, rb_intern("bit_count"), 1)) {
+    pending_warnings[receiver] = (1u << POPCOUNT_METHOD_COUNT) - 1;
+  }
+  for (i = 0; i < POPCOUNT_METHOD_COUNT; i++) {
+    define_popcount(klass, popcount_method_names[i], funcs[i]);
+  }
 }
 
 /* Exported explicitly: extconf.rb builds with -fvisibility=hidden. */
 RUBY_FUNC_EXPORTED void Init_popcount(void) {
+  int i;
+
   rb_ext_ractor_safe(true);
 
   /* A diagnostic name for the routine behind popcount, e.g. "popcnt". */
   rb_define_const(rb_define_module("PopCount"), "CPU_IMPLEMENTATION",
                   rb_interned_str_cstr(select_popcount_bytes_cpu()));
 
-  define_popcounts(rb_cString, str_popcount, str_popcount_table);
-  define_popcounts(rb_cInteger, int_popcount, int_popcount_table);
+  for (i = 0; i < POPCOUNT_METHOD_COUNT; i++) {
+    popcount_method_ids[i] = rb_intern(popcount_method_names[i]);
+  }
+  define_popcounts(rb_cString, RECEIVER_STRING, str_popcount,
+                   str_popcount_table);
+  define_popcounts(rb_cInteger, RECEIVER_INTEGER, int_popcount,
+                   int_popcount_table);
 #ifdef HAVE_RB_IO_BUFFER_GET_BYTES_FOR_READING
-  define_popcounts(rb_cIOBuffer, io_buffer_popcount, io_buffer_popcount_table);
+  define_popcounts(rb_cIOBuffer, RECEIVER_IO_BUFFER, io_buffer_popcount,
+                   io_buffer_popcount_table);
 #endif
 }

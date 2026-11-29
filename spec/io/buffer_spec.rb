@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 RSpec.describe IO::Buffer do
+  # Lengths 0 to 33 cover the tail handling around multiples of 8.
+  let(:buffers) { (0..33).map { |len| described_class.for(Random.new(len).bytes(len)) } }
+
   # IO::Buffer itself warns that it is experimental; that warning is Ruby's.
   # The methods are only defined when extconf.rb finds IO::Buffer's experimental C API.
   before { skip 'IO::Buffer C API not available' unless described_class.method_defined?(:popcount_table) }
@@ -24,7 +27,6 @@ RSpec.describe IO::Buffer do
       end
 
       it 'counts every byte for lengths 0 to 33, around multiples of 8' do
-        buffers = (0..33).map { |len| described_class.for(Random.new(len).bytes(len)) }
         expect(buffers.map(&method)).to eq(buffers.map { |buffer| reference_popcount(buffer.get_string) })
       end
 
@@ -38,5 +40,10 @@ RSpec.describe IO::Buffer do
         expect(buffer.public_send(method)).to eq reference_popcount(bytes)
       end
     end
+  end
+
+  # Ruby 4.1+ (ruby-head in CI): the built-in method must give the same counts.
+  it 'agrees with the built-in IO::Buffer#bit_count', if: described_class.method_defined?(:bit_count) do
+    expect(buffers.map(&:popcount)).to eq(buffers.map(&:bit_count))
   end
 end

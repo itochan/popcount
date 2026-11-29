@@ -46,6 +46,15 @@ The extension needs GCC or Clang (including RubyInstaller on Windows); with othe
 
 On x86, `popcount` uses the POPCNT instruction when the CPU has it; the choice is made when the gem is loaded, so it still runs on CPUs without POPCNT. `PopCount::CPU_IMPLEMENTATION` is a diagnostic name for the routine in use (currently `"popcnt"`, `"builtin"` or `"table"`; more may be added). Setting `POPCOUNT_DISABLE_POPCNT=1` before loading forces the plain builtin.
 
+### Ruby 4.1 and later
+
+Ruby 4.1 adds `String#bit_count`, `Integer#bit_count` and `IO::Buffer#bit_count`, which count the same bits. On those Rubies this gem's methods are deprecated: each one warns once with category `:deprecated` (shown with `-W:deprecated` or `-w`) and still returns its own result. Switch to `bit_count` and drop the gem when you no longer support older Rubies.
+
+```ruby
+"Ruby".popcount   # Ruby 3.3 - 4.0 with this gem
+"Ruby".bit_count  # Ruby 4.1+, built in
+```
+
 ### Migrating from 0.0.1
 
 The `PopCount` class API has been removed. `PopCount` is now only a namespace for `PopCount::VERSION`.

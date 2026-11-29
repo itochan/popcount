@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-require 'open3'
-require 'rbconfig'
-
 RSpec.describe String do
+  # Lengths 0 to 33 cover the tail handling around multiples of 8.
+  let(:strings) { (0..33).map { |len| Random.new(len).bytes(len) } }
+
   POPCOUNT_METHODS.each do |method|
     describe "##{method}" do
       it 'returns 0 for an empty string' do
@@ -15,7 +15,6 @@ RSpec.describe String do
       end
 
       it 'counts every byte for lengths 0 to 33, around multiples of 8' do
-        strings = (0..33).map { |len| Random.new(len).bytes(len) }
         expect(strings.map(&method)).to eq(strings.map { |str| reference_popcount(str) })
       end
 
@@ -34,11 +33,19 @@ RSpec.describe String do
     end
   end
 
-  # Load-time behavior, so it needs a fresh process.
   it 'keeps an existing String#popcount and warns at load time', :aggregate_failures do
-    code = 'class String; def popcount = :mine; end; require "popcount"; p "a".popcount'
-    stdout, stderr, = Open3.capture3(RbConfig.ruby, '-I', File.expand_path('../lib', __dir__), '-e', code)
+    stdout, stderr = run_ruby('class String; def popcount = :mine; end; require "popcount"; p "a".popcount')
     expect(stdout).to eq ":mine\n"
     expect(stderr).to include('String#popcount is already defined')
+  end
+
+  it 'is still defined when only a private method of that name exists (e.g. a top-level def)' do
+    stdout, = run_ruby('def popcount(x) = 0; require "popcount"; p "Ruby".popcount')
+    expect(stdout).to eq "16\n"
+  end
+
+  # Ruby 4.1+ (ruby-head in CI): the built-in method must give the same counts.
+  it 'agrees with the built-in String#bit_count', if: described_class.method_defined?(:bit_count) do
+    expect(strings.map(&:popcount)).to eq(strings.map(&:bit_count))
   end
 end
