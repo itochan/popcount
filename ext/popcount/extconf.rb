@@ -4,8 +4,6 @@ require 'mkmf'
 
 # Export only Init_popcount (marked RUBY_FUNC_EXPORTED in popcount.c).
 append_cflags('-fvisibility=hidden')
-# `rake compile -- --enable-werror` (CI) or `gem install popcount -- --enable-werror`
-append_cflags('-Werror') if enable_config('werror', false)
 
 # IO::Buffer#popcount needs IO::Buffer's C interface (Ruby marks it experimental).
 have_func('rb_io_buffer_get_bytes_for_reading', 'ruby/io/buffer.h')
@@ -26,5 +24,15 @@ popcnt_dispatch = checking_for('x86 POPCNT runtime dispatch') do
   C
 end
 $defs.push('-DHAVE_POPCNT_DISPATCH') if popcnt_dispatch # rubocop:disable Style/GlobalVars -- mkmf's interface for defines
+
+# `rake compile -- --enable-werror` (CI) or `gem install popcount -- --enable-werror`.
+# Added after the probes above: a warning in a probe would otherwise silently
+# drop that feature instead of failing the build. Not append_cflags: it silently
+# skips a flag whose test compile fails, which would leave CI without -Werror.
+if enable_config('werror', false)
+  werror = checking_for('whether -Werror is accepted as CFLAGS') { try_cflags('-Werror') }
+  abort '--enable-werror: the compiler rejected -Werror; see mkmf.log' unless werror
+  $CFLAGS << ' -Werror' # rubocop:disable Style/GlobalVars -- mkmf's interface for compiler flags
+end
 
 create_makefile('popcount/popcount')
