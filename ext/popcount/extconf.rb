@@ -27,10 +27,13 @@ $defs.push('-DHAVE_POPCNT_DISPATCH') if popcnt_dispatch # rubocop:disable Style/
 
 # Ruby 4.1 adds a built-in bit_count; popcount.c then deprecates this gem's
 # methods on that class. This script runs in a fresh process of the Ruby being
-# built for, before any application code, so a bit_count added by a library or
-# backport on an older Ruby does not count.
+# built for, but RUBYOPT (e.g. -r) can still load Ruby code first, so only a
+# bit_count implemented in C (no source_location) counts; one that a library or
+# backport defines in Ruby on an older Ruby does not.
 { 'STRING' => String, 'INTEGER' => Integer, 'IO_BUFFER' => IO::Buffer }.each do |name, klass|
-  builtin = checking_for("built-in #{klass}#bit_count") { klass.method_defined?(:bit_count) }
+  builtin = checking_for("built-in #{klass}#bit_count") do
+    klass.method_defined?(:bit_count) && klass.instance_method(:bit_count).source_location.nil?
+  end
   $defs.push("-DBUILTIN_#{name}_BIT_COUNT=#{builtin ? 1 : 0}") # rubocop:disable Style/GlobalVars
 end
 

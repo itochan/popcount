@@ -19,7 +19,7 @@ bundle exec rake bench           # compare popcount with popcount_table
 bundle exec rake clobber compile spec -- --enable-werror   # what CI runs: compiler warnings are errors
 ```
 
-The extension is built by rake-compiler under `tmp/` and copied to `lib/popcount/`; both are git-ignored. `rake clobber` removes them. `rake build` / `rake install` / `rake release` come from `bundler/gem_tasks`, and `build` depends on `compile`.
+The extension is built by rake-compiler under `tmp/` and copied to `lib/popcount/`; both are git-ignored. `rake clobber` removes them. `rake compile` reruns `extconf.rb` only when it changes, so after updating ruby-head run `rake clobber` first, or the build keeps the old `BUILTIN_<CLASS>_BIT_COUNT` values. `rake build` / `rake install` / `rake release` come from `bundler/gem_tasks`, and `build` depends on `compile`.
 
 Lint and formatting (run before committing; the hk pre-commit hook does this automatically once `hk install --mise` has been run):
 
