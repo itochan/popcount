@@ -27,7 +27,12 @@ $defs.push('-DHAVE_POPCNT_DISPATCH') if popcnt_dispatch # rubocop:disable Style/
 
 # `rake compile -- --enable-werror` (CI) or `gem install popcount -- --enable-werror`.
 # Added after the probes above: a warning in a probe would otherwise silently
-# drop that feature instead of failing the build.
-append_cflags('-Werror') if enable_config('werror', false)
+# drop that feature instead of failing the build. Not append_cflags: it silently
+# skips a flag whose test compile fails, which would leave CI without -Werror.
+if enable_config('werror', false)
+  werror = checking_for('whether -Werror is accepted as CFLAGS') { try_cflags('-Werror') }
+  abort '--enable-werror: the compiler rejected -Werror; see mkmf.log' unless werror
+  $CFLAGS << ' -Werror' # rubocop:disable Style/GlobalVars -- mkmf's interface for compiler flags
+end
 
 create_makefile('popcount/popcount')

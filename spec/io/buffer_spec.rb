@@ -15,13 +15,14 @@ RSpec.describe IO::Buffer do
 
   # The methods are only defined when extconf.rb finds IO::Buffer's experimental
   # C API. Every supported Ruby (>= 3.3) has it, so a missing method means the
-  # probe failed; fail here rather than skip the examples below.
+  # probe failed. Fail here, once, and leave out the examples of missing methods
+  # so their NoMethodErrors don't bury this failure.
   it 'is defined (extconf.rb found the IO::Buffer C API)' do
     expect(POPCOUNT_METHODS.reject { |method| described_class.method_defined?(method) }).to be_empty
   end
 
   POPCOUNT_METHODS.each do |method|
-    describe "##{method}" do
+    describe "##{method}", if: described_class.method_defined?(method) do
       it 'returns 0 for an empty buffer' do
         expect(described_class.new(0).public_send(method)).to eq 0
       end
@@ -47,7 +48,8 @@ RSpec.describe IO::Buffer do
   end
 
   # Ruby 4.1+ (ruby-head in CI): the built-in method must give the same counts.
-  it 'agrees with the built-in IO::Buffer#bit_count', if: described_class.method_defined?(:bit_count) do
+  it 'agrees with the built-in IO::Buffer#bit_count',
+     if: described_class.method_defined?(:bit_count) && described_class.method_defined?(:popcount) do
     expect(buffers.map(&:popcount)).to eq(buffers.map(&:bit_count))
   end
 end
