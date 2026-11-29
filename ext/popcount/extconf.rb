@@ -19,7 +19,7 @@ popcnt_dispatch = checking_for('x86 POPCNT runtime dispatch') do
     #error not x86
     #endif
     #ifndef HAVE_BUILTIN___BUILTIN_POPCOUNTLL
-    #error the POPCNT variant is built from Ruby's __builtin_popcountll support
+    #error the POPCNT variant needs HAVE_BUILTIN___BUILTIN_POPCOUNTLL from Ruby configure
     #endif
     __attribute__((target("popcnt"))) static int f(unsigned long long x) { return __builtin_popcountll(x); }
     int main(void) { __builtin_cpu_init(); return __builtin_cpu_supports("popcnt") ? f(1) : 0; }
