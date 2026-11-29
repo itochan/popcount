@@ -1,0 +1,113 @@
+name: Release
+
+# Publishes the version in lib/popcount/version.rb when it changes on master:
+# RubyGems.org via Trusted Publishing (with a Sigstore attestation), GitHub
+# build provenance for the .gem, and an immutable GitHub Release with the .gem
+# attached. Each step is skipped when already done, so a failed run can be
+# re-run (or started with workflow_dispatch) to finish the release.
+
+on:
+  push:
+    branches: [master]
+    paths: [lib/popcount/version.rb]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The RubyGems.org Trusted Publisher is bound to this environment.
+    environment: release
+    permissions:
+      contents: write # push the tag and create the GitHub Release
+      id-token: write # Trusted Publishing and Sigstore signing
+      attestations: write # build provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+
+      - name: Check what is already released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(ruby -r ./lib/popcount/version -e 'print PopCount::VERSION')
+          tag="v$version"
+          if curl -fsS -o /dev/null "https://rubygems.org/api/v2/rubygems/popcount/versions/$version.json"; then
+            gem=published
+          else
+            gem=missing
+          fi
+          case "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" in
+            false) release=published ;;
+            true) release=draft ;;
+            *) release=missing ;;
+          esac
+          echo "$tag: gem $gem, GitHub Release $release"
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "gem=$gem"
+            echo "release=$release"
+          } >> "$GITHUB_OUTPUT"
+
+      # rake release: builds pkg/popcount-X.Y.Z.gem, pushes the vX.Y.Z tag and
+      # the gem, which gets a Sigstore attestation on RubyGems.org.
+      - name: Publish to RubyGems.org
+        if: steps.check.outputs.gem == 'missing'
+        uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
+
+      # A re-run after the gem was pushed: use the published bytes, since a
+      # rebuilt .gem would not match the one on RubyGems.org.
+      - name: Fetch the published gem
+        if: steps.check.outputs.gem == 'published' && steps.check.outputs.release != 'published'
+        run: mkdir -p pkg && cd pkg && gem fetch popcount --version "$VERSION"
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+
+      - name: Attest build provenance
+        if: steps.check.outputs.release != 'published'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: pkg/popcount-${{ steps.check.outputs.version }}.gem
+
+      # With immutable releases, assets cannot be added after publication, so
+      # the .gem is attached to a draft that is then published. Publishing
+      # makes GitHub sign a release attestation.
+      - name: Create the GitHub Release
+        if: steps.check.outputs.release != 'published'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.tag }}
+          GEM: pkg/popcount-${{ steps.check.outputs.version }}.gem
+          RELEASE: ${{ steps.check.outputs.release }}
+        run: |
+          if [ "$RELEASE" = draft ]; then
+            gh release delete "$TAG" --yes # left by a failed run; keeps the tag
+          fi
+          gh release create "$TAG" "$GEM" --draft --verify-tag --title "$TAG" --generate-notes
+          gh release edit "$TAG" --draft=false
+
+      # Fails if immutable releases are disabled (no release attestation).
+      - name: Verify the attestations
+        if: steps.check.outputs.release != 'published'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.tag }}
+          GEM: pkg/popcount-${{ steps.check.outputs.version }}.gem
+        run: |
+          gh attestation verify "$GEM" --repo "$GITHUB_REPOSITORY"
+          gh release verify "$TAG"
+          gh release verify-asset "$TAG" "$GEM"
