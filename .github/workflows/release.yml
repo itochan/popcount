@@ -1,0 +1,159 @@
+name: Release
+
+# Publishes the version in lib/popcount/version.rb when it changes on master:
+# RubyGems.org via Trusted Publishing (with a Sigstore attestation), GitHub
+# build provenance for the .gem, and an immutable GitHub Release with the .gem
+# attached. Each step is skipped when already done, so a failed run can be
+# re-run (or started with workflow_dispatch) to finish the release.
+
+on:
+  push:
+    branches: [master]
+    paths: [lib/popcount/version.rb]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # -eo pipefail
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The RubyGems.org Trusted Publisher is bound to this environment.
+    environment: release
+    permissions:
+      contents: write # create the tag and the GitHub Release
+      id-token: write # Trusted Publishing and Sigstore signing
+      attestations: write # build provenance
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+
+      # Anything other than "not found" (network errors, 5xx) stops the run
+      # instead of being taken as "not released yet".
+      - name: Check what is already released
+        id: check
+        env:
+          # 0.0.1 was pushed by hand in 2012. Earlier versions must not get a
+          # GitHub Release or provenance that claims this workflow built them.
+          FIRST_VERSION: 1.0.0
+        run: |
+          version=$(ruby -r ./lib/popcount/version -e 'print PopCount::VERSION')
+          tag="v$version"
+          if ! ruby -e 'exit Gem::Version.new(ARGV[0]) >= Gem::Version.new(ARGV[1])' "$version" "$FIRST_VERSION"; then
+            echo "::notice::$version predates $FIRST_VERSION, the first version released by this workflow; nothing to do"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://rubygems.org/api/v2/rubygems/popcount/versions/$version.json")
+          case "$status" in
+            200) gem=published ;;
+            404) gem=missing ;;
+            *) echo "::error::RubyGems.org returned HTTP $status for popcount $version"; exit 1 ;;
+          esac
+
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2> "$RUNNER_TEMP/gh-error.txt"); then
+            if [ "$draft" = true ]; then release=draft; else release=published; fi
+          elif grep -q 'release not found' "$RUNNER_TEMP/gh-error.txt"; then
+            release=missing
+          else
+            cat "$RUNNER_TEMP/gh-error.txt" >&2
+            exit 1
+          fi
+
+          # The commit an existing tag points to (peeled for annotated tags).
+          tag_sha=$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}" | sort -k2 | tail -n 1 | cut -f1)
+
+          echo "$tag: gem $gem, GitHub Release $release, tag ${tag_sha:-missing}"
+          {
+            echo "skip=false"
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "gem=$gem"
+            echo "release=$release"
+            echo "tag_sha=$tag_sha"
+          } >> "$GITHUB_OUTPUT"
+
+      # Created through the API rather than by rake release, which would also
+      # push master and fail once master has moved past this commit. With the
+      # tag in place, rake release skips its git push. Annotated with the same
+      # message as rake release (and v0.0.1): a tag object, then its ref.
+      - name: Create the tag
+        if: steps.check.outputs.skip == 'false' && steps.check.outputs.gem == 'missing'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          TAG: ${{ steps.check.outputs.tag }}
+          TAG_SHA: ${{ steps.check.outputs.tag_sha }}
+        run: |
+          if [ -z "$TAG_SHA" ]; then
+            tag_object=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
+              -f "tag=$TAG" -f "message=Version $VERSION" -f "object=$GITHUB_SHA" -f type=commit --jq .sha)
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$tag_object" > /dev/null
+          elif [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG points to $TAG_SHA, not $GITHUB_SHA; re-run the workflow run for that commit"
+            exit 1
+          fi
+
+      # rake release builds pkg/popcount-X.Y.Z.gem and pushes it; RubyGems.org
+      # records a Sigstore attestation for it.
+      - name: Publish to RubyGems.org
+        if: steps.check.outputs.skip == 'false' && steps.check.outputs.gem == 'missing'
+        uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
+
+      # Otherwise use the published bytes: a rebuilt .gem would not match the
+      # one on RubyGems.org.
+      - name: Fetch the published gem
+        if: steps.check.outputs.skip == 'false' && steps.check.outputs.gem == 'published'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: mkdir -p pkg && cd pkg && gem fetch popcount --version "$VERSION"
+
+      - name: Attest build provenance
+        if: steps.check.outputs.skip == 'false' && steps.check.outputs.release != 'published'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: pkg/popcount-${{ steps.check.outputs.version }}.gem
+
+      # With immutable releases, assets cannot be added after publication, so
+      # the .gem is attached to a draft that is then published. Publishing
+      # makes GitHub sign a release attestation.
+      - name: Create the GitHub Release
+        if: steps.check.outputs.skip == 'false' && steps.check.outputs.release != 'published'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          GEM: pkg/popcount-${{ steps.check.outputs.version }}.gem
+          RELEASE: ${{ steps.check.outputs.release }}
+        run: |
+          if [ "$RELEASE" = draft ]; then
+            gh release delete "$TAG" --yes # left by a failed run; keeps the tag
+          fi
+          gh release create "$TAG" "$GEM" --draft --verify-tag --title "$TAG" --generate-notes
+          gh release edit "$TAG" --draft=false
+
+      # Runs on every run, so a re-run cannot hide a missing attestation. Fails
+      # if immutable releases are disabled (no release attestation).
+      - name: Verify the attestations
+        if: steps.check.outputs.skip == 'false'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          GEM: pkg/popcount-${{ steps.check.outputs.version }}.gem
+        run: |
+          gh attestation verify "$GEM" --repo "$GITHUB_REPOSITORY"
+          gh release verify "$TAG"
+          gh release verify-asset "$TAG" "$GEM"
