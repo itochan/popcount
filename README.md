@@ -57,7 +57,7 @@ Ruby 4.1 adds `String#bit_count`, `Integer#bit_count` and `IO::Buffer#bit_count`
 
 ### Migrating from 0.0.1
 
-The `PopCount` class API has been removed. `PopCount` is now only a namespace for `PopCount::VERSION`.
+The `PopCount` class API has been removed. `PopCount` is now only a namespace for constants (`PopCount::VERSION` and `PopCount::CPU_IMPLEMENTATION`).
 
 ```ruby
 PopCount.new("Ruby").count     # 0.0.1; now raises NoMethodError
