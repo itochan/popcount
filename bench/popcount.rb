@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# Compares String#popcount (CPU builtin) with String#popcount_table.
+# Compares String#popcount (the routine in PopCount::CPU_IMPLEMENTATION) with
+# String#popcount_table.
 # Run with `bundle exec rake bench`; prints a Markdown table.
 
 require 'popcount'
@@ -16,7 +17,7 @@ def measure(str, method, iterations)
   Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
 end
 
-puts "#{RUBY_DESCRIPTION} (#{RbConfig::CONFIG['host_cpu']})"
+puts "#{RUBY_DESCRIPTION} (#{RbConfig::CONFIG['host_cpu']}), popcount uses #{PopCount::CPU_IMPLEMENTATION}"
 puts
 puts '| size | popcount (GiB/s) | popcount_table (GiB/s) | speedup |'
 puts '|---|---:|---:|---:|'

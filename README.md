@@ -36,13 +36,15 @@ Each of these classes gets three methods that always return the same result:
 
 | Method | Implementation |
 |---|---|
-| `popcount` | The compiler's popcount builtin, 8 bytes at a time (default) |
+| `popcount` | 8 bytes at a time with the fastest routine available, chosen at load time (default; see below) |
 | `popcount_cpu` | Alias of `popcount` (the 2011 name) |
 | `popcount_table` | A 256-entry lookup table, byte by byte |
 
 If another library already defines one of these methods, it is left untouched and a warning is printed when the gem is loaded.
 
 The extension needs GCC or Clang (including RubyInstaller on Windows); with other compilers `popcount` falls back to the lookup table.
+
+On x86, `popcount` uses the POPCNT instruction when the CPU has it; the choice is made when the gem is loaded, so it still runs on CPUs without POPCNT. `PopCount::CPU_IMPLEMENTATION` is a diagnostic name for the routine in use (currently `"popcnt"`, `"builtin"` or `"table"`; more may be added). Setting `POPCOUNT_DISABLE_POPCNT=1` before loading forces the plain builtin.
 
 ### Migrating from 0.0.1
 

@@ -40,6 +40,35 @@ jobs:
         shell: bash # also on Windows, where the default PowerShell would not expand $WERROR
         env:
           WERROR: ${{ matrix.ruby == 'head' && '--disable-werror' || '--enable-werror' }}
+          # spec/pop_count_spec.rb then requires the POPCNT routine to be chosen.
+          POPCOUNT_EXPECT_POPCNT: ${{ runner.arch == 'X64' && '1' || '' }}
+      # spec/pop_count_spec.rb expects POPCNT on x86 CI; run everything again on
+      # the plain builtin as well.
+      - name: Specs without POPCNT dispatch
+        if: runner.arch == 'X64'
+        run: bundle exec rspec
+        env:
+          POPCOUNT_DISABLE_POPCNT: "1"
+      - name: Show mkmf.log on failure
+        if: failure()
+        shell: bash
+        run: find tmp -name mkmf.log -exec sh -c 'echo "== $1"; cat "$1"' _ {} \;
+      # Informational: the results go to the job summary.
+      - name: Benchmark
+        if: matrix.ruby == '4.0' && matrix.os != 'macos-latest'
+        shell: bash
+        run: |
+          {
+            echo "### $RUNNER_OS $RUNNER_ARCH"
+            echo
+            bundle exec ruby -Ilib bench/popcount.rb
+            if [ "$RUNNER_ARCH" = X64 ]; then
+              echo
+              echo "Without POPCNT dispatch (\`POPCOUNT_DISABLE_POPCNT=1\`):"
+              echo
+              POPCOUNT_DISABLE_POPCNT=1 bundle exec ruby -Ilib bench/popcount.rb
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   asan:
     name: asan (${{ matrix.ruby }})
@@ -68,6 +97,16 @@ jobs:
       - run: bundle exec rake clobber compile spec -- "$WERROR"
         env:
           WERROR: ${{ matrix.ruby == 'ruby-asan' && '--disable-werror' || '--enable-werror' }}
+          POPCOUNT_EXPECT_POPCNT: "1" # ubuntu-latest is x86_64
+      # Check the plain builtin routine under AddressSanitizer too.
+      - name: Specs without POPCNT dispatch
+        run: bundle exec rspec
+        env:
+          POPCOUNT_DISABLE_POPCNT: "1"
+      - name: Show mkmf.log on failure
+        if: failure()
+        shell: bash
+        run: find tmp -name mkmf.log -exec sh -c 'echo "== $1"; cat "$1"' _ {} \;
 
   lint:
     runs-on: ubuntu-latest
