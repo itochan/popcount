@@ -118,30 +118,37 @@ enum receiver {
   RECEIVER_COUNT
 };
 #define POPCOUNT_METHOD_COUNT 3
-static const char *const receiver_names[RECEIVER_COUNT] = {"String", "Integer",
-                                                           "IO::Buffer"};
 static const char *const popcount_method_names[POPCOUNT_METHOD_COUNT] = {
     "popcount", "popcount_cpu", "popcount_table"};
 static ID popcount_method_ids[POPCOUNT_METHOD_COUNT];
-static int superseded[RECEIVER_COUNT]; /* has a built-in bit_count */
-static int warned[RECEIVER_COUNT][POPCOUNT_METHOD_COUNT];
+static VALUE receiver_classes[RECEIVER_COUNT];
+/*
+ * Bit i is set while popcount_method_names[i] has yet to warn. It is 0 for a
+ * class without a built-in bit_count, and drops to 0 once all three methods
+ * have warned, so the usual cost is a single check.
+ */
+static unsigned pending_warnings[RECEIVER_COUNT];
 
 static void warn_if_superseded(enum receiver receiver) {
   ID method;
   int i;
 
-  if (!superseded[receiver]) {
+  if (!pending_warnings[receiver]) {
     return;
   }
   method = rb_frame_this_func(); /* the defined name, even through an alias */
   for (i = 0; i < POPCOUNT_METHOD_COUNT; i++) {
-    if (method == popcount_method_ids[i] && !warned[receiver][i]) {
-      warned[receiver][i] = 1;
-      rb_category_warn(
-          RB_WARN_CATEGORY_DEPRECATED,
-          "%s#%s is deprecated; use %s#bit_count (built in since Ruby 4.1)",
-          receiver_names[receiver], popcount_method_names[i],
-          receiver_names[receiver]);
+    if (method == popcount_method_ids[i]) {
+      if (pending_warnings[receiver] & (1u << i)) {
+        VALUE name = rb_class_name(receiver_classes[receiver]);
+
+        pending_warnings[receiver] &= ~(1u << i);
+        rb_category_warn(RB_WARN_CATEGORY_DEPRECATED,
+                         "%" PRIsVALUE "#%s is deprecated; use %" PRIsVALUE
+                         "#bit_count (built in since Ruby 4.1)",
+                         name, popcount_method_names[i], name);
+      }
+      break;
     }
   }
 }
@@ -287,10 +294,16 @@ static void define_popcount(VALUE klass, const char *name,
  */
 static void define_popcounts(VALUE klass, enum receiver receiver,
                              VALUE (*cpu)(VALUE), VALUE (*table)(VALUE)) {
-  superseded[receiver] = rb_method_boundp(klass, rb_intern("bit_count"), 0);
-  define_popcount(klass, popcount_method_names[0], cpu);
-  define_popcount(klass, popcount_method_names[1], cpu);
-  define_popcount(klass, popcount_method_names[2], table);
+  VALUE (*const funcs[POPCOUNT_METHOD_COUNT])(VALUE) = {cpu, cpu, table};
+  int i;
+
+  receiver_classes[receiver] = klass;
+  if (rb_method_boundp(klass, rb_intern("bit_count"), 0)) {
+    pending_warnings[receiver] = (1u << POPCOUNT_METHOD_COUNT) - 1;
+  }
+  for (i = 0; i < POPCOUNT_METHOD_COUNT; i++) {
+    define_popcount(klass, popcount_method_names[i], funcs[i]);
+  }
 }
 
 /* Exported explicitly: extconf.rb builds with -fvisibility=hidden. */

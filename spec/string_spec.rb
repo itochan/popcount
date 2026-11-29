@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 RSpec.describe String do
+  # Lengths 0 to 33 cover the tail handling around multiples of 8.
+  let(:strings) { (0..33).map { |len| Random.new(len).bytes(len) } }
+
   POPCOUNT_METHODS.each do |method|
     describe "##{method}" do
       it 'returns 0 for an empty string' do
@@ -12,7 +15,6 @@ RSpec.describe String do
       end
 
       it 'counts every byte for lengths 0 to 33, around multiples of 8' do
-        strings = (0..33).map { |len| Random.new(len).bytes(len) }
         expect(strings.map(&method)).to eq(strings.map { |str| reference_popcount(str) })
       end
 
@@ -39,7 +41,6 @@ RSpec.describe String do
 
   # Ruby 4.1+ (ruby-head in CI): the built-in method must give the same counts.
   it 'agrees with the built-in String#bit_count', if: described_class.method_defined?(:bit_count) do
-    strings = (0..33).map { |len| Random.new(len).bytes(len) }
     expect(strings.map(&:popcount)).to eq(strings.map(&:bit_count))
   end
 end
