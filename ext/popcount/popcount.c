@@ -154,10 +154,13 @@ static void warn_if_superseded(enum receiver receiver) {
 }
 
 static VALUE str_popcount_with(VALUE str, popcount_bytes_func f) {
-  const unsigned char *p = (const unsigned char *)RSTRING_PTR(str);
-
+  /*
+   * Warn before reading the bytes: a Warning.warn override can run Ruby code
+   * that resizes str, so its pointer and length must be fetched afterwards.
+   */
   warn_if_superseded(RECEIVER_STRING);
-  return SIZET2NUM(f(p, (size_t)RSTRING_LEN(str)));
+  return SIZET2NUM(
+      f((const unsigned char *)RSTRING_PTR(str), (size_t)RSTRING_LEN(str)));
 }
 
 /*
@@ -277,7 +280,8 @@ static VALUE io_buffer_popcount_table(VALUE self) {
 /* Defines klass#name unless something else already defines it. */
 static void define_popcount(VALUE klass, const char *name,
                             VALUE (*func)(VALUE)) {
-  if (rb_method_boundp(klass, rb_intern(name), 0)) {
+  /* 1 (BOUND_PRIVATE) ignores private methods, e.g. a top-level def. */
+  if (rb_method_boundp(klass, rb_intern(name), 1)) {
     rb_warn("%" PRIsVALUE
             "#%s is already defined; popcount does not override it",
             rb_class_name(klass), name);
@@ -298,7 +302,7 @@ static void define_popcounts(VALUE klass, enum receiver receiver,
   int i;
 
   receiver_classes[receiver] = klass;
-  if (rb_method_boundp(klass, rb_intern("bit_count"), 0)) {
+  if (rb_method_boundp(klass, rb_intern("bit_count"), 1)) {
     pending_warnings[receiver] = (1u << POPCOUNT_METHOD_COUNT) - 1;
   }
   for (i = 0; i < POPCOUNT_METHOD_COUNT; i++) {

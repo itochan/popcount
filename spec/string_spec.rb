@@ -39,6 +39,11 @@ RSpec.describe String do
     expect(stderr).to include('String#popcount is already defined')
   end
 
+  it 'is still defined when only a private method of that name exists (e.g. a top-level def)' do
+    stdout, = run_ruby('def popcount(x) = 0; require "popcount"; p "Ruby".popcount')
+    expect(stdout).to eq "16\n"
+  end
+
   # Ruby 4.1+ (ruby-head in CI): the built-in method must give the same counts.
   it 'agrees with the built-in String#bit_count', if: described_class.method_defined?(:bit_count) do
     expect(strings.map(&:popcount)).to eq(strings.map(&:bit_count))

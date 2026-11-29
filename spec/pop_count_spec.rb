@@ -40,14 +40,25 @@ RSpec.describe PopCount do
       end
     end
 
+    # Only this gem's warnings are compared: -W:deprecated (or RUBYOPT) can
+    # also surface unrelated warnings, e.g. from bundler/setup on ruby-head.
+    def popcount_warnings(stderr)
+      stderr.lines.grep(/#popcount\w* is deprecated/)
+    end
+
     it 'warns once per method with -W:deprecated, only for classes with bit_count' do
-      expect(run_ruby(code, '-W:deprecated')[1].lines).to eq warnings
+      expect(popcount_warnings(run_ruby(code, '-W:deprecated')[1])).to eq warnings
     end
 
     it "is silent by default and keeps counting with this gem's routines", :aggregate_failures do
       stdout, stderr = run_ruby(code)
-      expect(stderr).to eq ''
+      expect(popcount_warnings(stderr)).to be_empty
       expect(stdout).to eq "16\n"
+    end
+
+    it 'ignores a private bit_count (e.g. a top-level def on Ruby < 4.1)', unless: String.method_defined?(:bit_count) do
+      _, stderr = run_ruby('def bit_count(x) = 0; require "popcount"; "a".popcount', '-W:deprecated')
+      expect(popcount_warnings(stderr)).to be_empty
     end
   end
 end
