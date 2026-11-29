@@ -25,6 +25,15 @@ popcnt_dispatch = checking_for('x86 POPCNT runtime dispatch') do
 end
 $defs.push('-DHAVE_POPCNT_DISPATCH') if popcnt_dispatch # rubocop:disable Style/GlobalVars -- mkmf's interface for defines
 
+# Ruby 4.1 adds a built-in bit_count; popcount.c then deprecates this gem's
+# methods on that class. This script runs in a fresh process of the Ruby being
+# built for, before any application code, so a bit_count added by a library or
+# backport on an older Ruby does not count.
+{ 'STRING' => String, 'INTEGER' => Integer, 'IO_BUFFER' => IO::Buffer }.each do |name, klass|
+  builtin = checking_for("built-in #{klass}#bit_count") { klass.method_defined?(:bit_count) }
+  $defs.push("-DBUILTIN_#{name}_BIT_COUNT=#{builtin ? 1 : 0}") # rubocop:disable Style/GlobalVars
+end
+
 # `rake compile -- --enable-werror` (CI) or `gem install popcount -- --enable-werror`.
 # Added after the probes above: a warning in a probe would otherwise silently
 # drop that feature instead of failing the build. Not append_cflags: it silently

@@ -50,6 +50,12 @@ On x86, `popcount` uses the POPCNT instruction when the CPU has it; the choice i
 
 Ruby 4.1 adds `String#bit_count`, `Integer#bit_count` and `IO::Buffer#bit_count`, which count the same bits. On those Rubies this gem's methods are deprecated: each one warns once with category `:deprecated` (shown with `-W:deprecated` or `-w`) and still returns its own result. Switch to `bit_count` and drop the gem when you no longer support older Rubies.
 
+```
+String#popcount is deprecated; use String#bit_count (built in since Ruby 4.1; the popcount gem is no longer needed)
+```
+
+Whether Ruby itself has `bit_count` is checked when the gem is built (installed), so a `bit_count` that another library adds on an older Ruby does not trigger the warning.
+
 ```ruby
 "Ruby".popcount   # Ruby 3.3 - 4.0 with this gem
 "Ruby".bit_count  # Ruby 4.1+, built in
