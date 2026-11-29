@@ -56,6 +56,25 @@ RSpec.describe PopCount do
       expect(stdout).to eq "16\n"
     end
 
+    context 'when one of the methods was already defined' do
+      let(:code) do
+        <<~RUBY
+          class String; def bit_count = :core; def popcount = :mine; end
+          require "popcount"
+          3.times { "Ruby".popcount; "Ruby".popcount_cpu; "Ruby".popcount_table }
+        RUBY
+      end
+      let(:warnings) do
+        %w[popcount_cpu popcount_table].map do |method|
+          "-e:3: warning: String##{method} is deprecated; use String#bit_count (built in since Ruby 4.1)\n"
+        end
+      end
+
+      it 'warns only for the methods it defined' do
+        expect(popcount_warnings(run_ruby(code, '-W:deprecated')[1])).to eq warnings
+      end
+    end
+
     it 'ignores a private bit_count (e.g. a top-level def on Ruby < 4.1)', unless: String.method_defined?(:bit_count) do
       _, stderr = run_ruby('def bit_count(x) = 0; require "popcount"; "a".popcount', '-W:deprecated')
       expect(popcount_warnings(stderr)).to be_empty

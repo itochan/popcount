@@ -27,6 +27,11 @@ RSpec.describe IO::Buffer do
         expect(described_class.new(0).public_send(method)).to eq 0
       end
 
+      # A freed buffer has no memory either; Ruby reports it as NULL and size 0.
+      it 'returns 0 for a freed buffer' do
+        expect(described_class.new(8).tap(&:free).public_send(method)).to eq 0
+      end
+
       it 'counts the bytes of a buffer for a String' do
         expect(described_class.for('Ruby').public_send(method)).to eq 16
       end
