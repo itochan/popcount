@@ -36,7 +36,7 @@ Each of these classes gets three methods that always return the same result:
 
 | Method | Implementation |
 |---|---|
-| `popcount` | The compiler's popcount builtin, 8 bytes at a time (default) |
+| `popcount` | 8 bytes at a time with the fastest routine available, chosen at load time (default; see below) |
 | `popcount_cpu` | Alias of `popcount` (the 2011 name) |
 | `popcount_table` | A 256-entry lookup table, byte by byte |
 

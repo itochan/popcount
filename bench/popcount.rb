@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# Compares String#popcount (CPU builtin) with String#popcount_table.
+# Compares String#popcount (the routine in PopCount::CPU_IMPLEMENTATION) with
+# String#popcount_table.
 # Run with `bundle exec rake bench`; prints a Markdown table.
 
 require 'popcount'

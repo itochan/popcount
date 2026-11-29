@@ -40,6 +40,8 @@ jobs:
         shell: bash # also on Windows, where the default PowerShell would not expand $WERROR
         env:
           WERROR: ${{ matrix.ruby == 'head' && '--disable-werror' || '--enable-werror' }}
+          # spec/pop_count_spec.rb then requires the POPCNT routine to be chosen.
+          POPCOUNT_EXPECT_POPCNT: ${{ runner.arch == 'X64' && '1' || '' }}
       # spec/pop_count_spec.rb expects POPCNT on x86 CI; run everything again on
       # the plain builtin as well.
       - name: Specs without POPCNT dispatch
@@ -91,6 +93,12 @@ jobs:
       - run: bundle exec rake clobber compile spec -- "$WERROR"
         env:
           WERROR: ${{ matrix.ruby == 'ruby-asan' && '--disable-werror' || '--enable-werror' }}
+          POPCOUNT_EXPECT_POPCNT: "1" # ubuntu-latest is x86_64
+      # Check the plain builtin routine under AddressSanitizer too.
+      - name: Specs without POPCNT dispatch
+        run: bundle exec rspec
+        env:
+          POPCOUNT_DISABLE_POPCNT: "1"
 
   lint:
     runs-on: ubuntu-latest
