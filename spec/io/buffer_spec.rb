@@ -5,15 +5,19 @@ RSpec.describe IO::Buffer do
   let(:buffers) { (0..33).map { |len| described_class.for(Random.new(len).bytes(len)) } }
 
   # IO::Buffer itself warns that it is experimental; that warning is Ruby's.
-  # The methods are only defined when extconf.rb finds IO::Buffer's experimental C API.
-  before { skip 'IO::Buffer C API not available' unless described_class.method_defined?(:popcount_table) }
-
   around do |example|
     experimental = Warning[:experimental]
     Warning[:experimental] = false
     example.run
   ensure
     Warning[:experimental] = experimental
+  end
+
+  # The methods are only defined when extconf.rb finds IO::Buffer's experimental
+  # C API. Every supported Ruby (>= 3.3) has it, so a missing method means the
+  # probe failed; fail here rather than skip the examples below.
+  it 'is defined (extconf.rb found the IO::Buffer C API)' do
+    expect(POPCOUNT_METHODS.reject { |method| described_class.method_defined?(method) }).to be_empty
   end
 
   POPCOUNT_METHODS.each do |method|
