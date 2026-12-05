@@ -1,6 +1,6 @@
 [tools]
 ruby = "4.0.10"
-hk = "2.13.0"
+hk = "2.14.0"
 jactionlint = "2.6.0"
 clang-format = "23.1.6"
 gitleaks = "8.30.1"
