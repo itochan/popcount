@@ -1,17 +1,7 @@
 # frozen_string_literal: true
 
-RSpec.describe IO::Buffer do
-  # Lengths 0 to 33 cover the tail handling around multiples of 8.
-  let(:buffers) { (0..33).map { |len| described_class.for(Random.new(len).bytes(len)) } }
-
-  # IO::Buffer itself warns that it is experimental; that warning is Ruby's.
-  around do |example|
-    experimental = Warning[:experimental]
-    Warning[:experimental] = false
-    example.run
-  ensure
-    Warning[:experimental] = experimental
-  end
+RSpec.describe IO::Buffer, :silence_experimental_warnings do
+  let(:buffers) { random_strings_up_to_33_bytes.map { |bytes| described_class.for(bytes) } }
 
   # The methods are only defined when extconf.rb finds IO::Buffer's experimental
   # C API. Every supported Ruby (>= 3.3) has it, so a missing method means the
