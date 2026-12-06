@@ -14,7 +14,7 @@ Rake::ExtensionTask.new('popcount', GEMSPEC) do |ext|
   ext.lib_dir = 'lib/popcount'
 end
 
-desc 'Compare String#popcount with String#popcount_table'
+desc 'Compare String#popcount with String#popcount_table (and String#bit_count on Ruby 4.1+)'
 task bench: :compile do
   ruby '-Ilib', 'bench/popcount.rb'
 end
