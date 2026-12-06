@@ -24,8 +24,12 @@ RSpec.describe PopCount do
   # popcount.c lists them again in an `#if 0` block at the end of Init_popcount.
   describe 'the RDoc block in popcount.c' do
     let(:source) { File.read(File.expand_path('../ext/popcount/popcount.c', __dir__)) }
-    # The block closes Init_popcount, so no other #if 0 can be taken for it.
-    let(:rdoc_block) { source[/^#if 0\n(.*?)^#endif\n\}\s*\z/m, 1] }
+    # The last #if 0 in the file, which must close Init_popcount. Matching from
+    # the first one would also take in any earlier #if 0 and the code after it.
+    let(:rdoc_block) do
+      start = source.rindex(/^#if 0\n/)
+      start && source[start..][/\A#if 0\n(.*?)^#endif\n\}\s*\z/m, 1]
+    end
     # [class, method name, C function or aliased name] for every method that
     # the define_popcounts calls define.
     let(:defined_methods) do
@@ -48,6 +52,12 @@ RSpec.describe PopCount do
 
     it 'is at the end of Init_popcount' do
       expect(rdoc_block).not_to be_nil
+    end
+
+    # RDoc knows rb_cString and rb_cInteger but not rb_cIOBuffer; without this
+    # line it leaves out the IO::Buffer methods.
+    it 'tells RDoc which class rb_cIOBuffer is' do
+      expect(rdoc_block).to include('rb_cIOBuffer = rb_define_class_under(rb_cIO, "Buffer", rb_cObject);')
     end
 
     it 'lists every method that define_popcounts defines, with its C function', :aggregate_failures do
