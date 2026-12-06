@@ -120,6 +120,7 @@ enum receiver {
   RECEIVER_COUNT
 };
 #define POPCOUNT_METHOD_COUNT 3
+/* Also listed for RDoc at the end of Init_popcount. */
 static const char *const popcount_method_names[POPCOUNT_METHOD_COUNT] = {
     "popcount", "popcount_cpu", "popcount_table"};
 static ID popcount_method_ids[POPCOUNT_METHOD_COUNT];
@@ -340,12 +341,14 @@ static void define_popcounts(VALUE klass, enum receiver receiver,
 
 /* Exported explicitly: extconf.rb builds with -fvisibility=hidden. */
 RUBY_FUNC_EXPORTED void Init_popcount(void) {
+  VALUE popcount_module;
   int i;
 
   rb_ext_ractor_safe(true);
 
+  popcount_module = rb_define_module("PopCount"); /* a variable for RDoc */
   /* A diagnostic name for the routine behind popcount, e.g. "popcnt". */
-  rb_define_const(rb_define_module("PopCount"), "CPU_IMPLEMENTATION",
+  rb_define_const(popcount_module, "CPU_IMPLEMENTATION",
                   rb_interned_str_cstr(select_popcount_bytes_cpu()));
 
   for (i = 0; i < POPCOUNT_METHOD_COUNT; i++) {
@@ -359,5 +362,28 @@ RUBY_FUNC_EXPORTED void Init_popcount(void) {
   define_popcounts(rb_cIOBuffer, RECEIVER_IO_BUFFER,
                    BUILTIN_IO_BUFFER_BIT_COUNT, io_buffer_popcount,
                    io_buffer_popcount_table);
+#endif
+
+  /*
+   * Never compiled. RDoc's C parser only finds methods defined with a string
+   * literal, so it cannot see the names define_popcounts takes from
+   * popcount_method_names; these lines tell it what is defined above, and
+   * give it IO::Buffer, which this file does not define. Keep them in sync
+   * (spec/pop_count_spec.rb checks). RDoc takes a comment right before a
+   * class or module definition as its documentation, so none goes there
+   * (nor before rb_define_module above).
+   */
+#if 0
+  rb_cIOBuffer = rb_define_class_under(rb_cIO, "Buffer", rb_cObject);
+  rb_define_method(rb_cString, "popcount", str_popcount, 0);
+  rb_define_alias(rb_cString, "popcount_cpu", "popcount");
+  rb_define_method(rb_cString, "popcount_table", str_popcount_table, 0);
+  rb_define_method(rb_cInteger, "popcount", int_popcount, 0);
+  rb_define_alias(rb_cInteger, "popcount_cpu", "popcount");
+  rb_define_method(rb_cInteger, "popcount_table", int_popcount_table, 0);
+  rb_define_method(rb_cIOBuffer, "popcount", io_buffer_popcount, 0);
+  rb_define_alias(rb_cIOBuffer, "popcount_cpu", "popcount");
+  rb_define_method(rb_cIOBuffer, "popcount_table", io_buffer_popcount_table,
+                   0);
 #endif
 }

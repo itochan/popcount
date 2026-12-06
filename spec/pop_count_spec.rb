@@ -20,6 +20,19 @@ RSpec.describe PopCount do
     end
   end
 
+  # RDoc's C parser only finds methods defined with a string literal, so
+  # popcount.c lists them again in an `#if 0` block at the end of Init_popcount.
+  describe 'the RDoc block in popcount.c' do
+    let(:source) { File.read(File.expand_path('../ext/popcount/popcount.c', __dir__)) }
+
+    it 'lists every method that define_popcounts defines' do
+      classes = source.scan(/^\s*define_popcounts\((rb_c\w+),/).flatten
+      names = source[/popcount_method_names\[POPCOUNT_METHOD_COUNT\] = \{(.*?)\}/m, 1].scan(/"(\w+)"/).flatten
+      rdoc_block = source[/^#if 0\n(.*?)^#endif/m, 1]
+      expect(rdoc_block.scan(/rb_define_(?:method|alias)\((rb_c\w+), "(\w+)"/)).to match_array(classes.product(names))
+    end
+  end
+
   # Ruby 4.1 adds a built-in bit_count. extconf.rb records which classes have
   # one when the extension is built, so the warnings need a Ruby that really has
   # it (ruby-head in CI); a bit_count defined in Ruby code never counts.
