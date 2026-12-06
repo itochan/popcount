@@ -176,6 +176,8 @@ static VALUE str_popcount_with(VALUE str, popcount_bytes_func f) {
  * time with the routine chosen at load time (see PopCount::CPU_IMPLEMENTATION).
  *
  *   "Ruby".popcount # => 16
+ *
+ * Deprecated on Ruby 4.1 and later; use the built-in String#bit_count.
  */
 static VALUE str_popcount(VALUE self) {
   return str_popcount_with(self, popcount_bytes_cpu);
@@ -186,6 +188,8 @@ static VALUE str_popcount(VALUE self) {
  *   popcount_table -> integer
  *
  * Same as #popcount, but counts byte by byte with a 256-entry lookup table.
+ *
+ * Deprecated on Ruby 4.1 and later; use the built-in String#bit_count.
  */
 static VALUE str_popcount_table(VALUE self) {
   return str_popcount_with(self, popcount_bytes_table);
@@ -237,6 +241,8 @@ static VALUE int_popcount_with(VALUE num, popcount_bytes_func f) {
  *
  *   255.popcount     # => 8
  *   (2**100).popcount # => 1
+ *
+ * Deprecated on Ruby 4.1 and later; use the built-in Integer#bit_count.
  */
 static VALUE int_popcount(VALUE self) {
   return int_popcount_with(self, popcount_bytes_cpu);
@@ -247,6 +253,8 @@ static VALUE int_popcount(VALUE self) {
  *   popcount_table -> integer
  *
  * Same as #popcount, but counts byte by byte with a 256-entry lookup table.
+ *
+ * Deprecated on Ruby 4.1 and later; use the built-in Integer#bit_count.
  */
 static VALUE int_popcount_table(VALUE self) {
   return int_popcount_with(self, popcount_bytes_table);
@@ -283,6 +291,8 @@ static VALUE io_buffer_popcount_with(VALUE buffer, popcount_bytes_func f) {
  * into a String.
  *
  *   IO::Buffer.for("Ruby").popcount # => 16
+ *
+ * Deprecated on Ruby 4.1 and later; use the built-in IO::Buffer#bit_count.
  */
 static VALUE io_buffer_popcount(VALUE self) {
   return io_buffer_popcount_with(self, popcount_bytes_cpu);
@@ -293,6 +303,8 @@ static VALUE io_buffer_popcount(VALUE self) {
  *   popcount_table -> integer
  *
  * Same as #popcount, but counts byte by byte with a 256-entry lookup table.
+ *
+ * Deprecated on Ruby 4.1 and later; use the built-in IO::Buffer#bit_count.
  */
 static VALUE io_buffer_popcount_table(VALUE self) {
   return io_buffer_popcount_with(self, popcount_bytes_table);
