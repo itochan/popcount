@@ -24,12 +24,36 @@ RSpec.describe PopCount do
   # popcount.c lists them again in an `#if 0` block at the end of Init_popcount.
   describe 'the RDoc block in popcount.c' do
     let(:source) { File.read(File.expand_path('../ext/popcount/popcount.c', __dir__)) }
+    # The block closes Init_popcount, so no other #if 0 can be taken for it.
+    let(:rdoc_block) { source[/^#if 0\n(.*?)^#endif\n\}\s*\z/m, 1] }
+    # [class, method name, C function or aliased name] for every method that
+    # the define_popcounts calls define.
+    let(:defined_methods) do
+      source.scan(/^\s*define_popcounts\(\s*(\w+)\s*,[^;]*,\s*(\w+)\s*,\s*(\w+)\s*\);/).flat_map do |klass, cpu, table|
+        rdoc_targets(cpu, table).map { |name, target| [klass, name, target] }
+      end
+    end
 
-    it 'lists every method that define_popcounts defines' do
-      classes = source.scan(/^\s*define_popcounts\((rb_c\w+),/).flatten
+    # define_popcounts(klass, receiver, builtin_bit_count, cpu, table) defines
+    # popcount and popcount_cpu with cpu and popcount_table with table; the
+    # block writes popcount_cpu as an alias of popcount.
+    def rdoc_targets(cpu, table)
+      { 'popcount' => cpu, 'popcount_cpu' => 'popcount', 'popcount_table' => table }
+    end
+
+    it 'covers every name in popcount_method_names' do
       names = source[/popcount_method_names\[POPCOUNT_METHOD_COUNT\] = \{(.*?)\}/m, 1].scan(/"(\w+)"/).flatten
-      rdoc_block = source[/^#if 0\n(.*?)^#endif/m, 1]
-      expect(rdoc_block.scan(/rb_define_(?:method|alias)\((rb_c\w+), "(\w+)"/)).to match_array(classes.product(names))
+      expect(rdoc_targets(nil, nil).keys).to eq names
+    end
+
+    it 'is at the end of Init_popcount' do
+      expect(rdoc_block).not_to be_nil
+    end
+
+    it 'lists every method that define_popcounts defines, with its C function', :aggregate_failures do
+      documented = rdoc_block.to_s.scan(/rb_define_(?:method|alias)\(\s*(\w+),\s*"(\w+)",\s*"?(\w+)"?/)
+      expect(defined_methods).not_to be_empty
+      expect(documented).to match_array(defined_methods)
     end
   end
 
