@@ -80,6 +80,21 @@ jobs:
           # The commit an existing tag points to (peeled for annotated tags).
           tag_sha=$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}" | sort -k2 | tail -n 1 | cut -f1)
 
+          # Whatever is still to be published (the gem, its build provenance,
+          # the Release) must come from the tagged commit. A run for a later
+          # commit (workflow_dispatch after master moved on) would otherwise
+          # attest the released .gem as built from that commit.
+          if [ "$gem" = missing ] || [ "$release" != published ]; then
+            if [ -n "$tag_sha" ] && [ "$tag_sha" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag points to $tag_sha, not $GITHUB_SHA; re-run the workflow run for that commit"
+              exit 1
+            elif [ -z "$tag_sha" ] && [ "$gem" = published ]; then
+              # This workflow tags before pushing, so the gem was pushed by hand.
+              echo "::error::popcount $version is on RubyGems.org but $tag does not exist, so this workflow did not publish it"
+              exit 1
+            fi
+          fi
+
           echo "$tag: gem $gem, GitHub Release $release, tag ${tag_sha:-missing}"
           {
             echo "skip=false"
@@ -93,22 +108,17 @@ jobs:
       # Created through the API rather than by rake release, which would also
       # push master and fail once master has moved past this commit. With the
       # tag in place, rake release skips its git push. Annotated with the same
-      # message as rake release (and v0.0.1): a tag object, then its ref.
+      # message as rake release (and v0.0.1): a tag object, then its ref. An
+      # existing tag has already been checked against GITHUB_SHA above.
       - name: Create the tag
-        if: steps.check.outputs.skip == 'false' && steps.check.outputs.gem == 'missing'
+        if: steps.check.outputs.skip == 'false' && steps.check.outputs.gem == 'missing' && steps.check.outputs.tag_sha == ''
         env:
           VERSION: ${{ steps.check.outputs.version }}
           TAG: ${{ steps.check.outputs.tag }}
-          TAG_SHA: ${{ steps.check.outputs.tag_sha }}
         run: |
-          if [ -z "$TAG_SHA" ]; then
-            tag_object=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
-              -f "tag=$TAG" -f "message=Version $VERSION" -f "object=$GITHUB_SHA" -f type=commit --jq .sha)
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$tag_object" > /dev/null
-          elif [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
-            echo "::error::$TAG points to $TAG_SHA, not $GITHUB_SHA; re-run the workflow run for that commit"
-            exit 1
-          fi
+          tag_object=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
+            -f "tag=$TAG" -f "message=Version $VERSION" -f "object=$GITHUB_SHA" -f type=commit --jq .sha)
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$tag_object" > /dev/null
 
       # rake release builds pkg/popcount-X.Y.Z.gem and pushes it; RubyGems.org
       # records a Sigstore attestation for it.
