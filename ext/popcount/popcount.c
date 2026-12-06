@@ -299,19 +299,19 @@ static VALUE io_buffer_popcount_table(VALUE self) {
 #endif
 
 /*
- * Defines klass#name unless something else already defines it. Returns
- * whether it defined the method.
+ * Defines method i of popcount_method_names on klass unless something else
+ * already defines it. Returns whether it defined the method. Needs
+ * popcount_method_ids, set in Init_popcount.
  */
-static int define_popcount(VALUE klass, const char *name,
-                           VALUE (*func)(VALUE)) {
+static int define_popcount(VALUE klass, int i, VALUE (*func)(VALUE)) {
   /* 1 (BOUND_PRIVATE) ignores private methods, e.g. a top-level def. */
-  if (rb_method_boundp(klass, rb_intern(name), 1)) {
+  if (rb_method_boundp(klass, popcount_method_ids[i], 1)) {
     rb_warn("%" PRIsVALUE
             "#%s is already defined; popcount does not override it",
-            rb_class_name(klass), name);
+            rb_class_name(klass), popcount_method_names[i]);
     return 0;
   }
-  rb_define_method(klass, name, func, 0);
+  rb_define_method_id(klass, popcount_method_ids[i], func, 0);
   return 1;
 }
 
@@ -331,7 +331,7 @@ static void define_popcounts(VALUE klass, enum receiver receiver,
     pending_warnings[receiver] = (1u << POPCOUNT_METHOD_COUNT) - 1;
   }
   for (i = 0; i < POPCOUNT_METHOD_COUNT; i++) {
-    if (!define_popcount(klass, popcount_method_names[i], funcs[i])) {
+    if (!define_popcount(klass, i, funcs[i])) {
       /* The existing method is not this gem's, so it never warns. */
       pending_warnings[receiver] &= ~(1u << i);
     }
