@@ -24,25 +24,35 @@ RSpec.describe PopCount do
   # popcount.c lists them again in an `#if 0` block at the end of Init_popcount.
   describe 'the RDoc block in popcount.c' do
     let(:source) { File.read(File.expand_path('../ext/popcount/popcount.c', __dir__)) }
-    # The last #if 0 in the file, which must close Init_popcount. Matching from
-    # the first one would also take in any earlier #if 0 and the code after it.
+    # The last #if 0 in the file, which must close the last function in it
+    # (Init_popcount). Matching from the first one would also take in any
+    # earlier #if 0 and the code after it.
     let(:rdoc_block) do
       start = source.rindex(/^#if 0\n/)
       start && source[start..][/\A#if 0\n(.*?)^#endif\n\}\s*\z/m, 1]
     end
-    # [class, method name, C function or aliased name] for every method that
-    # the define_popcounts calls define.
+    # [class, method name, :method or :alias, C function or aliased name] for
+    # every method that the define_popcounts calls define.
     let(:defined_methods) do
       source.scan(/^\s*define_popcounts\(\s*(\w+)\s*,[^;]*,\s*(\w+)\s*,\s*(\w+)\s*\);/).flat_map do |klass, cpu, table|
-        rdoc_targets(cpu, table).map { |name, target| [klass, name, target] }
+        rdoc_targets(cpu, table).map { |name, target| [klass, name, *target] }
       end
+    end
+    # The same for the lines in the block. A call RDoc would not read as
+    # intended (an alias given a C function, a method given a quoted name or
+    # another arity) matches neither pattern, so it shows up as missing.
+    let(:documented_methods) do
+      methods = rdoc_block.to_s.scan(/rb_define_method\(\s*(\w+),\s*"(\w+)",\s*(\w+),\s*0\s*\);/)
+      aliases = rdoc_block.to_s.scan(/rb_define_alias\(\s*(\w+),\s*"(\w+)",\s*"(\w+)"\s*\);/)
+      methods.map { |klass, name, func| [klass, name, :method, func] } +
+        aliases.map { |klass, name, original| [klass, name, :alias, original] }
     end
 
     # define_popcounts(klass, receiver, builtin_bit_count, cpu, table) defines
     # popcount and popcount_cpu with cpu and popcount_table with table; the
     # block writes popcount_cpu as an alias of popcount.
     def rdoc_targets(cpu, table)
-      { 'popcount' => cpu, 'popcount_cpu' => 'popcount', 'popcount_table' => table }
+      { 'popcount' => [:method, cpu], 'popcount_cpu' => [:alias, 'popcount'], 'popcount_table' => [:method, table] }
     end
 
     it 'covers every name in popcount_method_names' do
@@ -50,7 +60,7 @@ RSpec.describe PopCount do
       expect(rdoc_targets(nil, nil).keys).to eq names
     end
 
-    it 'is at the end of Init_popcount' do
+    it 'is the last #if 0 and closes the last function in the file' do
       expect(rdoc_block).not_to be_nil
     end
 
@@ -61,9 +71,8 @@ RSpec.describe PopCount do
     end
 
     it 'lists every method that define_popcounts defines, with its C function', :aggregate_failures do
-      documented = rdoc_block.to_s.scan(/rb_define_(?:method|alias)\(\s*(\w+),\s*"(\w+)",\s*"?(\w+)"?/)
       expect(defined_methods).not_to be_empty
-      expect(documented).to match_array(defined_methods)
+      expect(documented_methods).to match_array(defined_methods)
     end
   end
 
