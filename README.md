@@ -70,6 +70,21 @@ PopCount.new("Ruby").count     # 0.0.1; now raises NoMethodError
 "Ruby".popcount                # use this instead
 ```
 
+### Verifying a release
+
+Releases from 1.0.0 on are published by GitHub Actions ([`release.yml`](.github/workflows/release.yml)) and carry three attestations:
+
+- **RubyGems.org:** the gem is pushed with [Trusted Publishing](https://guides.rubygems.org/trusted-publishing/) and has a Sigstore attestation.
+- **The `.gem` file:** GitHub build provenance links it to the commit and workflow run that built it.
+
+      $ gem fetch popcount --version 1.0.0
+      $ gh attestation verify popcount-1.0.0.gem --repo itochan/popcount
+
+- **The GitHub Release:** releases are immutable, and GitHub signs each release and its `.gem` asset when they are published.
+
+      $ gh release verify v1.0.0 --repo itochan/popcount
+      $ gh release verify-asset v1.0.0 popcount-1.0.0.gem --repo itochan/popcount
+
 ## Development
 
 Tools are managed with [mise](https://mise.jdx.dev/) (`mise.toml`), and Git hooks and lint with [hk](https://hk.jdx.dev/) (`hk.pkl`).
