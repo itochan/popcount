@@ -7,16 +7,7 @@ require 'tempfile'
 # IO::Buffer. Each example checks against an answer known without counting
 # bits: a documented value, a mathematical fact, or the number of bits the
 # data was built from.
-RSpec.describe PopCount do
-  # IO::Buffer itself warns that it is experimental; that warning is Ruby's.
-  around do |example|
-    experimental = Warning[:experimental]
-    Warning[:experimental] = false
-    example.run
-  ensure
-    Warning[:experimental] = experimental
-  end
-
+RSpec.describe PopCount, :silence_experimental_warnings do
   describe 'Hamming distance' do
     it 'finds near-duplicate 64-bit hashes (e.g. SimHash) by the popcount of their XOR' do
       query = 0xDEAD_BEEF_DEAD_BEEF

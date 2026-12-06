@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe String do
-  # Lengths 0 to 33 cover the tail handling around multiples of 8.
-  let(:strings) { (0..33).map { |len| Random.new(len).bytes(len) } }
+  let(:strings) { random_strings_up_to_33_bytes }
 
   POPCOUNT_METHODS.each do |method|
     describe "##{method}" do
