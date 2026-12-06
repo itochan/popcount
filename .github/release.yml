@@ -1,7 +1,3 @@
-# Configures the notes that `gh release create --generate-notes` writes in
-# .github/workflows/release.yml. Renovate only updates development tools (the
-# gem has no runtime dependencies), so its PRs are left out of the list; the
-# "Full Changelog" link still covers every commit.
 changelog:
   exclude:
     authors:
