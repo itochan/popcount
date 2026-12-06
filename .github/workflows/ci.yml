@@ -53,13 +53,16 @@ jobs:
         if: failure()
         shell: bash
         run: find tmp -name mkmf.log -exec sh -c 'echo "== $1"; cat "$1"' _ {} \;
-      # Informational: the results go to the job summary.
+      # Informational: the results go to the job summary. ruby-head also compares
+      # with the built-in bit_count (Ruby 4.1+).
       - name: Benchmark
-        if: matrix.ruby == '4.0' && matrix.os != 'macos-latest'
+        if: (matrix.ruby == '4.0' || matrix.ruby == 'head') && matrix.os != 'macos-latest'
         shell: bash
+        env:
+          RUBY: ${{ matrix.ruby }}
         run: |
           {
-            echo "### $RUNNER_OS $RUNNER_ARCH"
+            echo "### $RUNNER_OS $RUNNER_ARCH, Ruby $RUBY"
             echo
             bundle exec ruby -Ilib bench/popcount.rb
             if [ "$RUNNER_ARCH" = X64 ]; then
