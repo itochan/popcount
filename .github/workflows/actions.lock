@@ -7,11 +7,11 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'github/gh-actions-lock@verify/v0.5.1'
         - 'jdx/mise-action@v5.4.0'
-        - 'ruby/setup-ruby@v1.345.0'
+        - 'ruby/setup-ruby@v1.348.0'
     '.github/workflows/release.yml':
         - 'actions/attest@v4.2.2'
         - 'actions/checkout@v7.0.1'
-        - 'ruby/setup-ruby@v1.345.0'
+        - 'ruby/setup-ruby@v1.348.0'
         - 'rubygems/release-gem@v1.5.0'
 dependencies:
     'actions/attest@v4.2.2':
@@ -34,9 +34,9 @@ dependencies:
         commit: 'sha1-3277a0f272901982804abc53abd93520db809be4'
         owner_id: 216188
         repo_id: 738284564
-    'ruby/setup-ruby@v1.345.0':
-        ref: 'v1.345.0'
-        commit: 'sha1-145243922b4465b78e04dd66294782c7de45901f'
+    'ruby/setup-ruby@v1.348.0':
+        ref: 'v1.348.0'
+        commit: 'sha1-7eaac3fe3108dfb746bef3a3c1a21344d57923c7'
         owner_id: 210414
         repo_id: 231208785
     'rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f':
