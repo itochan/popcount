@@ -1,5 +1,5 @@
 [tools]
-ruby = "4.0.10"
+ruby = "4.1.0"
 hk = "2.14.0"
 jactionlint = "2.7.0"
 clang-format = "23.1.6"
